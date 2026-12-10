@@ -168,6 +168,27 @@ print(doc.meta["date"], doc.text[:10])</code></pre>
 for p in sorted(Path("data/reports").glob("*/*.txt")):
     text = p.read_text(encoding="utf-8")
     print(f"{p.parent.name} | {p.stem:&lt;10} | {len(text):>5} | {len(text.split()):>4}")</code></pre></details>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">2026-12-02 | economy    |   630 |   89
+2026-12-02 | energy     |   828 |  104
+2026-12-02 | health     |   596 |   85
+2026-12-02 | transport  |   682 |   97
+2026-12-02 | utilities  |   748 |   93
+2026-12-09 | economy    |   626 |   92
+2026-12-09 | energy     |   751 |   97
+2026-12-09 | health     |   713 |  109
+2026-12-09 | transport  |   824 |  125
+2026-12-09 | utilities  |   625 |   83</pre>
+<p>Найдовше зведення — 828 символів. Запам'ятай це число: у модулі 10 воно пояснить, чому чанк на 800 символів вміщує майже цілий документ.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>glob("*/*.txt")</code></td><td><code>*/</code> — рівно один рівень папок; <code>**/*.txt</code> — будь-яка глибина</td><td>Для нашої структури досить одного рівня</td></tr>
+<tr><td><code>{…:&lt;10}</code>, <code>{…:&gt;5}</code></td><td>Вирівнювання: ліворуч у 10 позицій, праворуч у 5</td><td>Числа вирівнюй праворуч</td></tr>
+<tr><td><code>sorted()</code></td><td>Без нього порядок файлів не гарантований</td><td>Став завжди, коли порядок важливий</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">таблиця з 10 рядків.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. Функція зміни у відсотках</h4>
@@ -178,10 +199,45 @@ for p in sorted(Path("data/reports").glob("*/*.txt")):
     assert percent_change(5, 3) == -40.0
     print("Усі перевірки пройдено ✅")</code></pre>
 <p>Запуск: <code>python -m analyst.utils</code></p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out">Усі перевірки пройдено ✅
+
+# якщо зламати функцію (наприклад, забути * 100):
+Traceback (most recent call last):
+  ...
+    assert percent_change(100, 120) == 20.0
+AssertionError</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>old</code></td><td>Знаменник. Від малого числа відсотки величезні: ДТП 6 → 14 — це +133%, хоча різниця лише 8</td><td>Поруч із % показуй самі числа</td></tr>
+<tr><td><code>round(…, 1)</code></td><td>Скільки знаків після коми. 0 — грубо, 3 — хибна точність</td><td>1 знак для довідок</td></tr>
+<tr><td>Порядок аргументів</td><td>(5, 3) → −40%, а (3, 5) → +66.7%</td><td>Спершу старе, потім нове</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">бачиш «Усі перевірки пройдено ✅». Спробуй навмисно зламати функцію — побачиш <code>AssertionError</code>.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Зведення в JSON</h4>
 <p>Напиши <code>playground/05_json.py</code>: для кожного файлу збери словник <code>{"date", "topic", "chars", "first_line"}</code>, склади їх у список і збережи в <code>storage/inventory.json</code> (з <code>ensure_ascii=False, indent=2</code>). Відкрий файл у VS Code і перевір, що українська читається.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out">[
+  {
+    "date": "2026-12-02",
+    "topic": "economy",
+    "chars": 630,
+    "first_line": "ЗВЕДЕННЯ: ЕКОНОМІКА І ЗАБЕЗПЕЧЕННЯ"
+  },
+  ...
+]</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>ensure_ascii</code></td><td><code>False</code> — кирилиця читається; <code>True</code> (типово) — <code>\u0417\u0412…</code></td><td>Завжди <code>False</code></td></tr>
+<tr><td><code>indent</code></td><td>2 — зручно людині; без нього файл менший, але в один рядок</td><td>2 для файлів, без нього — для промптів (менше токенів)</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">файл містить 10 записів з читабельною кирилицею.</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Імпорт з пакета в скрипт playground</h4>
@@ -196,7 +252,86 @@ print(percent_change(52.40, 53.10))</code></pre>
 
 <li class="task" data-task="t5"><h4>Завдання 5 ⭐. Знайди всі ціни</h4>
 <p>За допомогою модуля <code>re</code> знайди в <code>economy.txt</code> обох дат усі ціни формату «57,20 грн». Підказка: шаблон <code>r"(\d+,\d+)\s*грн"</code>. Перетвори «57,20» на число 57.2 (заміни кому на крапку) і порахуй зміну через <code>percent_change</code>.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out">А-95:    54.9 → 57.2   +4.2%
+Дизель:  52.4 → 53.1   +1.3%</pre>
+<p>Якщо <code>re.findall</code> повернув ще й 28,00 — це ціна хліба. Шаблон знаходить <em>формат</em>, а не зміст, тож стеж, яке число до чого належить.</p>
+</details>
 <div class="done-criteria">виводиться, що А-95 подорожчав на 4.2%, дизель — на 1.3%.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Аналізатор змін без ШІ</h4>
+<p>Узагальни завдання 5: опиши показники таблицею «назва → файл і шаблон» і порівняй дві дати. Це твій <em>базовий рівень</em>: у модулі 15 порівняєш з ним результат LLM.</p>
+<pre data-file="playground/05_numbers.py"><code>"""Зміни показників між двома датами — без жодного ШІ, лише регулярні вирази."""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+import argparse
+import re
+
+from analyst.utils import percent_change
+
+# показник: (файл, шаблон; число — у дужках)
+METRICS = {
+    "Ціна А-95, грн/л":          ("economy", r"А-95 — (\d+,\d+)"),
+    "Ціна дизелю, грн/л":        ("economy", r"дизельне пальне — (\d+,\d+)"),
+    "Безробітні, осіб":          ("economy", r"безробітних — ([\d\s]+) ос"),
+    "ДТП за тиждень":            ("transport", r"ДТП за тиждень: (\d+)"),
+    "Завантаженість лікарні, %": ("health", r"Центральної лікарні — (\d+)%"),
+    "Випадки ГРВІ":              ("health", r"зареєстровано (\d+) випадк"),
+    "Запас інсуліну, днів":      ("health", r"інсуліну — на (\d+)"),
+    "Запас пального, діб":       ("energy", r"підприємств — на (\d+)"),
+}
+
+
+def find(date: str, file: str, pattern: str) -&gt; float | None:
+    text = pathlib.Path(f"data/reports/{date}/{file}.txt").read_text(encoding="utf-8")
+    m = re.search(pattern, text)
+    return float(re.sub(r"\s", "", m.group(1)).replace(",", ".")) if m else None
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("old", nargs="?", default="2026-12-02")
+parser.add_argument("new", nargs="?", default="2026-12-09")
+parser.add_argument("--min-pct", type=float, default=0, help="ховати зміни, менші за N %%")
+args = parser.parse_args()
+
+for name, (file, pattern) in METRICS.items():
+    old, new = find(args.old, file, pattern), find(args.new, file, pattern)
+    if old is None or new is None:
+        print(f"{name:&lt;27} шаблон нічого не знайшов")
+        continue
+    pct = percent_change(old, new)
+    if abs(pct) &gt;= args.min_pct:
+        print(f"{name:&lt;27} {old:&gt;7g} → {new:&gt;7g}  {pct:+6.1f}%")</code></pre>
+<pre><code>python playground/05_numbers.py
+python playground/05_numbers.py --min-pct 5</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">$ python playground/05_numbers.py
+Ціна А-95, грн/л               54.9 →    57.2    +4.2%
+Ціна дизелю, грн/л             52.4 →    53.1    +1.3%
+Безробітні, осіб               1140 →    1162    +1.9%
+ДТП за тиждень                    6 →      14  +133.3%
+Завантаженість лікарні, %        64 →      81   +26.6%
+Випадки ГРВІ                    210 →     390   +85.7%
+Запас інсуліну, днів             21 →      14   -33.3%
+Запас пального, діб               5 →       3   -40.0%
+
+$ python playground/05_numbers.py --min-pct 5
+ДТП за тиждень                    6 →      14  +133.3%
+Завантаженість лікарні, %        64 →      81   +26.6%
+Випадки ГРВІ                    210 →     390   +85.7%
+Запас інсуліну, днів             21 →      14   -33.3%
+Запас пального, діб               5 →       3   -40.0%</pre>
+<p>Усе миттєво і без помилок в арифметиці. Слабке місце — шаблони: перефразуй речення у зведенні, і показник зникне з таблиці. Саме тому далі потрібна LLM.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>--min-pct</code></td><td>Видно всі коливання, навіть несуттєві (+1.3%)</td><td>Лишається тільки головне, але можна сховати важливе (+4.2% на пальне)</td><td>3–5 для довідки, 0 для перевірки</td></tr>
+<tr><td>Строгість шаблону</td><td><code>(\d+)%</code> спіймає будь-який відсоток</td><td><code>Центральної лікарні — (\d+)%</code> — лише потрібний</td><td>Додавай слова поруч із числом</td></tr>
+</table></div>
+</details>
+<div class="done-criteria">вивід збігається з прикладом, і додано щонайменше один власний показник (наприклад, «Інтенсивна терапія, %»).</div></li>
 </ul></div>
 
 <h2>Тест</h2>

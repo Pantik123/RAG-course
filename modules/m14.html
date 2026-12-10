@@ -92,6 +92,14 @@ TOPIC_BRIEF_PROMPT = """Склади тематичну ДОВІДКУ на те
 Розділ «Джерела» НЕ пиши.
 
 {context}"""</code></pre>
+<details class="params-box"><summary>🎛️ Рядки промпта: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td>Список розділів</td><td>Модель тримається структури майже завжди, якщо її показано буквально</td><td>Скопіюй свою форму один в один</td></tr>
+<tr><td>«2–4 пункти з цифрами»</td><td>Контролює обсяг. Без ліміту довідка виросте до 3–4 сторінок</td><td>Для керівника 2–3</td></tr>
+<tr><td>«Джерела НЕ пиши»</td><td>Інакше вийде два списки джерел, один з яких вигаданий</td><td>Лишай</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">промпти додано.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. analyst/briefing.py</h4>
@@ -212,20 +220,137 @@ if __name__ == "__main__":
     print("\n" + text)
     print(f"\n💾 Збережено: {save(text, name, docx=args.docx)}")</code></pre>
 <pre><code>python -m analyst.briefing 2026-12-09 --docx</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">  тези: economy.txt ...
+  тези: energy.txt ...
+  тези: health.txt ...
+  тези: transport.txt ...
+  тези: utilities.txt ...
+  аналітичний висновок за фактами ...
+  REDUCE: збираю довідку ...
+
+# Довідка про обстановку станом на 9 грудня 2026 року
+## 1. Загальна оцінка
+Обстановка напружена. Енергопостачання стабілізувалося, проте закриття мосту
+через Сріблянку, ожеледиця та зростання захворюваності створюють нові ризики.
+## 2. Обстановка за напрямками
+### Енергетика
+- Підстанцію «Північна» відновлено на 95%, завершення робіт — 11 грудня.
+- Запас дизпального для генераторів — на 3 доби, поставка затримується.
+...
+## Джерела
+- 2026-12-09 · economy.txt
+- 2026-12-09 · energy.txt
+...
+💾 Збережено: storage\briefs\brief_2026-12-09.md</pre>
+<p>5 тез + 1 висновок + 1 збирання = 7 викликів LLM (плюс витяг фактів, якщо кешу ще немає). Це пояснює, чому довідка готується кілька хвилин.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>n=5</code> у <code>summarize_doc</code></td><td>Коротша довідка, дрібні факти зникають уже на етапі MAP</td><td>Повніше, але промпт REDUCE довший</td><td>5 для 5–10 зведень, 3 для 30+</td></tr>
+<tr><td><code>temperature</code></td><td>0.1 (MAP) — сухо і точно</td><td>0.2 (REDUCE) — природніший текст</td><td>Не вище 0.3</td></tr>
+<tr><td><code>with_conclusion</code></td><td><code>False</code> — швидше, без ризиків з модуля 13</td><td><code>True</code> — спирається ще й на факти</td><td><code>True</code> для офіційних довідок</td></tr>
+<tr><td><code>--docx</code></td><td>Лише .md</td><td>Ще й Word</td><td>Для передачі людям</td></tr>
+</table></div>
+<p>Факт, що загубився на етапі MAP, у довідку вже не потрапить. Бракує важливого — спершу збільшуй <code>n</code>, а не редагуй <code>BRIEF_PROMPT</code>.</p>
+</details>
 <div class="done-criteria">у <code>storage/briefs/</code> з'явились <code>brief_2026-12-09.md</code> і <code>.docx</code>; Word-файл відкривається з заголовками і списками.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Тематична довідка</h4>
 <pre><code>python -m analyst.briefing --topic "транспорт і дороги" --from 2026-12-02 --to 2026-12-09
 python -m analyst.briefing --topic "охорона здоров'я та захворюваність" --from 2026-12-02 --to 2026-12-09</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out"># Довідка: транспорт і дороги (2 грудня 2026 року — 9 грудня 2026 року)
+## 1. Стисло
+За тиждень ситуація ускладнилася: закрито міст, зросла аварійність.
+## 2. Хронологія та ключові факти
+- 02.12 — міст через Сріблянку працює, але в опорі №3 виявлено тріщини.
+- 06.12 — відновлено автобусний маршрут №5.
+- 07.12 — міст закрито на капітальний ремонт, об'їзд +12 км.
+- 09.12 — ожеледиця, 14 ДТП за тиждень (було 6).
+...</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / коротше</th><th>Більше / довше</th><th>Порада</th></tr>
+<tr><td><code>k=12</code></td><td>Пропущені події</td><td>На навчальних даних 12 — це вся база (12 чанків), тож потраплять і сторонні теми</td><td>Реальні дані: 10–15; навчальні: спробуй 5</td></tr>
+<tr><td><code>--topic</code></td><td>Одне слово — ширший пошук</td><td>Опис кількома словами — точніший</td><td>«транспорт і дороги» краще за «транспорт»</td></tr>
+<tr><td><code>--from</code> / <code>--to</code></td><td>Короткий період — мало динаміки</td><td>Довгий — події змагаються за місце в k</td><td>Довший період — більше k</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">довідки показують розвиток подій від 2 до 9 грудня з датами фактів (міст: працює → закрито; ГРВІ: 210 → 390).</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Рецензія довідки</h4>
 <p>Уяви, що ти керівник. Прочитай довідку за 9 грудня і оціни за 5-бальною шкалою: повнота, точність цифр, корисність рекомендацій, стиль. Знайди хоча б одну помилку або неточність і покращ <code>BRIEF_PROMPT</code>.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">Критерій               | До | Після | Що змінено в BRIEF_PROMPT
+Повнота                | 3  | 4     | + «не пропускай запаси ліків і пального»
+Точність цифр          | 4  | 5     | + «не обчислюй відсотків сам»
+Корисність рекомендацій| 2  | 4     | + «кожна рекомендація: хто, що, до якої дати»
+Стиль                  | 4  | 4     | —</pre>
+</details>
 <div class="done-criteria">у журналі — оцінки «до» і «після» зміни промпта.</div></li>
 
 <li class="task" data-task="t5"><h4>Завдання 5 ⭐. Шаблон твоєї організації</h4>
 <p>Якщо в тебе є реальна форма довідки — опиши її структуру в новому промпті <code>MY_BRIEF_PROMPT</code> і додай приклад заповненої довідки (one-shot). Порівняй результат зі стандартним шаблоном.</p>
 <div class="done-criteria">довідка відповідає формі твоєї організації.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Автоконтроль довідки</h4>
+<p>Перш ніж показати довідку керівнику, перевір її кодом: чи всі розділи на місці, чи не задовга, чи немає чужих чисел. Використовуємо <code>checks.py</code> з модуля 12.</p>
+<pre data-file="playground/14_check.py"><code>"""Автоконтроль довідки перед тим, як її побачить керівник.
+
+    python playground/14_check.py storage/briefs/brief_2026-12-09.md 2026-12-09
+"""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.checks import unsupported_numbers
+from analyst.loader import load_reports
+
+SECTIONS = ["Загальна оцінка", "Обстановка за напрямками", "Ключові ризики", "Висновки", "Рекомендації", "Джерела"]
+MAX_WORDS = 600        # ~2–3 хвилини читання
+TOLERANCE = 0.5        # пробачаємо округлення
+IGNORE_BELOW = 4       # «3 ризики», «2 напрямки» — не факти з джерел
+
+path, date = sys.argv[1:3]
+brief = pathlib.Path(path).read_text(encoding="utf-8")
+sources = "\n".join(d.text for d in load_reports(date=date))
+
+missing = [s for s in SECTIONS if s.lower() not in brief.lower()]
+alien = unsupported_numbers(brief, sources, tolerance=TOLERANCE, ignore_below=IGNORE_BELOW)
+words = len(brief.split())
+
+print("Розділи: ", "✅ усі на місці" if not missing else f"❌ немає: {missing}")
+print("Обсяг:   ", f"{'✅' if words &lt;= MAX_WORDS else '⚠️'} {words} слів (ліміт {MAX_WORDS})")
+print("Числа:   ", "✅ усі є у зведеннях" if not alien else f"❌ немає у зведеннях: {alien}")
+for n in alien:
+    for line in brief.splitlines():
+        if n in unsupported_numbers(line, sources, TOLERANCE, IGNORE_BELOW):
+            print(f"    {n:g} ← {line.strip()}")
+sys.exit(1 if missing or alien else 0)</code></pre>
+<pre><code>python playground/14_check.py storage/briefs/brief_2026-12-09.md 2026-12-09</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">Розділи:  ✅ усі на місці
+Обсяг:    ✅ 262 слів (ліміт 600)
+Числа:    ❌ немає у зведеннях: [133.0]
+    133 ← - За тиждень сталося 14 ДТП, постраждалих 5. Кількість аварій зросла на 133%.</pre>
+<p>Перевірку запущено на прикладі довідки, в який навмисно додано дві проблеми:</p>
+<ul>
+<li><strong>133%</strong> — скрипт знайшов. Порахувала LLM: тут правильно, але довіряти її арифметиці не можна;</li>
+<li><strong>«довший на 25 хвилин доїзд швидкої»</strong> — скрипт <em>не</em> знайшов, хоча правильно 15. Число 25 є у зведенні про автобус. Автоконтроль не замінює людину.</li>
+</ul>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>MAX_WORDS</code></td><td>Змушує скорочувати</td><td>Довідку не дочитають</td><td>300 — одна сторінка, 600 — дві</td></tr>
+<tr><td><code>TOLERANCE</code></td><td>0 — округлення вважається помилкою</td><td>1 і більше — пропустить реальні помилки</td><td>0.5</td></tr>
+<tr><td><code>IGNORE_BELOW</code></td><td>0 — зайві тривоги на «3 ризики»</td><td>10 — не перевірить «6 тижнів» чи «4 грудня»</td><td>4 («3 доби» вже не перевіряється); для найточніших довідок — 0</td></tr>
+</table></div>
+<p>Код завершення 1 (<code>sys.exit</code>) дозволяє зупинити автоматичний цикл <code>daily.py</code> і не надсилати сумнівну довідку.</p>
+</details>
+<div class="done-criteria">скрипт перевіряє твою довідку; кожне позначене число або виправлено, або пояснено в журналі.</div></li>
 </ul></div>
 
 <h2>Тест</h2>

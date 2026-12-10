@@ -167,3 +167,33 @@ ol.steps > li{margin:.4em 0}
 .artifact-tag{display:inline-block;font-family:var(--mono);font-size:.75rem;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 6px;margin-left:4px}
 .filetree{font-family:var(--mono);font-size:.88rem;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;white-space:pre;overflow:auto;line-height:1.5}
 footer.site{margin-top:50px;color:var(--muted);font-size:.85rem;text-align:center}
+
+/* ===== Практика: приклади виводу, параметри, покращення ===== */
+details.out-box{border-left:4px solid var(--muted)}
+details.params-box{border-left:4px solid var(--l2)}
+.task details{margin:10px 0 0}
+.src{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 8px;border-radius:20px;margin-left:6px;vertical-align:1px}
+.src.real{background:var(--l1-soft);color:var(--l1)}
+.src.approx{background:var(--l2-soft);color:var(--l2)}
+pre.out{background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.out.wide{white-space:pre;overflow-wrap:normal}
+.params-wrap{overflow-x:auto}
+.params-wrap table{font-size:.88em;margin:.5em 0}
+.params-wrap td:first-child{min-width:130px}
+.task.upgrade{border-left:4px solid var(--accent)}
+
+/* ===== Інтерактивні лабораторії ===== */
+.lab{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:14px 18px;margin:1em 0}
+.lab-controls{display:flex;flex-wrap:wrap;gap:8px 28px}
+.lab-controls label{flex:1 1 220px;font-family:var(--mono);font-size:.88rem}
+.lab-controls input{display:block;width:100%;accent-color:var(--accent)}
+.lab-row{display:grid;grid-template-columns:130px 1fr 56px;gap:10px;align-items:center;font-size:.9rem;margin:5px 0}
+.lab-row .bar{margin:0}
+.lab-row .bar > span{background:var(--accent);transition:width .15s}
+.lab-row > span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.lab-row.off{opacity:.4}
+.lab .btn{margin-top:10px}
+.lab-out{min-height:1.6em;margin-bottom:0}
+.lab-chunk{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.86rem;line-height:1.5;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+.lab-chunk small{display:block;color:var(--muted)}
+.lab-chunk mark{background:var(--l2-soft);color:inherit}

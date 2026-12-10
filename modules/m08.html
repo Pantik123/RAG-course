@@ -106,6 +106,19 @@ if __name__ == "__main__":
     print("Розмір вектора:", len(v))
     print("Перші 5 чисел:", [round(x, 3) for x in v[:5]])</code></pre>
 <p>Запуск: <code>python -m analyst.embeddings</code></p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">Розмір вектора: 1024
+Перші 5 чисел: [-0.021, 0.034, -0.008, 0.017, -0.045]</pre>
+<p>1024 — розмір саме bge-m3, він має збігтися. Самі числа порівнювати не треба: окремо вони нічого не означають.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>batch_size</code></td><td>Більше звернень до Ollama, повільніше</td><td>Швидше, але потребує більше пам'яті</td><td>32; якщо Ollama падає — 8</td></tr>
+<tr><td><code>k</code></td><td>Можна пропустити потрібне</td><td>Більше зайвого в кінці списку</td><td>3 для перегляду очима</td></tr>
+</table></div>
+<p>На <em>якість</em> векторів <code>batch_size</code> не впливає — лише на швидкість. Якість залежить від моделі <code>EMBED_MODEL</code>.</p>
+</details>
 <div class="done-criteria">друкується «Розмір вектора: 1024».</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. Матриця схожості</h4>
@@ -127,6 +140,16 @@ print(" " * 4 + "".join(f"{j:>6}" for j in range(len(sentences))))
 for i, vi in enumerate(vecs):
     row = "".join(f"{cosine(vi, vj):6.2f}" for vj in vecs)
     print(f"{i:>3} {row}   {sentences[i]}")</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">         0     1     2     3     4     5
+  0   1.00  0.66  0.43  0.44  0.41  0.45   Знеструмлено три мікрорайони
+  1   0.66  1.00  0.46  0.45  0.48  0.47   Графіки відключень електроенергії скорочено
+  2   0.43  0.46  1.00  0.78  0.37  0.38   Ціна бензину зросла
+  3   0.44  0.45  0.78  1.00  0.39  0.40   Пальне подорожчало на АЗС
+  4   0.41  0.48  0.37  0.39  1.00  0.72   Міст працює у штатному режимі
+  5   0.45  0.47  0.38  0.40  0.72  1.00   Міст закрито для руху</pre>
+<p>Як читати: діагональ завжди 1.00 (речення саме з собою), таблиця симетрична. Шукай найбільші числа поза діагоналлю. Зверни увагу: «не пов'язані» речення мають не 0, а приблизно 0.4. Це знадобиться для порогу в модулі 12.</p>
+</details>
 <div class="done-criteria">пари про електроенергію (0–1) і про пальне (2–3) мають найвищу схожість. Подивись на пару 4–5 («працює» / «закрито») — вона теж висока! Запиши, чому це важливо для нашого продукту.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Перший семантичний пошук</h4>
@@ -150,11 +173,93 @@ while True:
     for score, text in most_similar(q, paragraphs, k=3):
         print(f"\n{score:.3f}  {text[:200]}")</code></pre>
 <p>Спробуй запити: «проблеми зі світлом», «захворюваність дітей», «де погрітися», «дефіцит», «Т-1012».</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">Абзаців: 50
+
+Запит (порожньо — вихід): де погрітися
+
+0.612  [2026-12-09 utilities] Через різке похолодання (до −11 °C) 8 грудня розгорнуто 2 пункти обігріву…
+0.574  [2026-12-02 utilities] Пункти обігріву в громаді не розгорталися, оскільки потреби немає.
+0.498  [2026-12-02 utilities] Опалювальний сезон: теплопостачання отримують 98% багатоквартирних…</pre>
+<p>Кількість абзаців (50) має збігтися, схожості — приблизно. Другий результат каже протилежне до першого: пошук знаходить тему, а не актуальний стан. Вирішить це дата.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>len(par) &gt; 60</code></td><td>Поріг 0 → 60 фрагментів, але серед них заголовки й «Дата: …»</td><td>100 → 39, 200 → лише 6: зникають короткі, але важливі факти</td><td>60 — відсіює шапку зведень</td></tr>
+<tr><td><code>k</code></td><td>Лише найкращий збіг</td><td>Видно, де закінчується корисне</td><td>3–5</td></tr>
+</table></div>
+<p>Кількість фрагментів для кожного порогу пораховано на даних курсу.</p>
+</details>
 <div class="done-criteria">для запитів без спільних слів знаходяться правильні абзаци. Зверни увагу: кожен запит заново рахує ембедінги всіх абзаців — це повільно. Векторна БД (модуль 11) вирішить це.</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4 ⭐. Межі ембедінгів</h4>
 <p>Знайди і запиши в журнал 3 запити, на яких семантичний пошук помиляється (наприклад, конкретні числа, коди, заперечення). Для кожного — гіпотеза, чому.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">Запит               | Очікував            | Отримав першим            | Чому
+«завантаженість 81%»| лікарня 09.12 (81%) | лікарня 02.12 (64%)       | числа для вектора майже однакові
+«міст НЕ працює»    | закрито, 09.12      | працює штатно, 02.12      | заперечення губиться
+«школа №7»          | карантин, 09.12     | пункт обігріву в школі №2 | номер «розмивається»</pre>
+<p>Для кожного провалу є ліки: фільтр за датою (модуль 11) і пошук за словами (модуль 16).</p>
+</details>
 <div class="done-criteria">3 «провальні» запити з поясненнями — вони знадобляться для тестів у модулі 16.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Кеш ембедінгів</h4>
+<p>Скрипт пошуку щоразу перераховує вектори всіх абзаців. Зберігай їх на диск і рахуй лише нові:</p>
+<pre data-file="playground/08_cache.py"><code>"""Кеш ембедінгів: кожен текст кодуємо моделлю лише один раз."""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+import hashlib
+import json
+import time
+
+from analyst import config
+from analyst.embeddings import embed
+
+CACHE = pathlib.Path("storage/embed_cache.json")
+MIN_LEN = 60      # коротші абзаци (заголовки, «Дата: ...») пропускаємо
+
+
+def key(text: str) -&gt; str:
+    """Назва моделі — частина ключа: вектори різних моделей несумісні."""
+    return hashlib.sha256(f"{config.EMBED_MODEL}|{text}".encode("utf-8")).hexdigest()
+
+
+def embed_cached(texts: list[str]) -&gt; tuple[list[list[float]], int]:
+    """Повертає (вектори, скільки текстів довелося рахувати заново)."""
+    cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
+    missing = [t for t in dict.fromkeys(texts) if key(t) not in cache]
+    if missing:
+        cache.update(zip(map(key, missing), embed(missing)))
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE.write_text(json.dumps(cache), encoding="utf-8")
+    return [cache[key(t)] for t in texts], len(missing)
+
+
+if __name__ == "__main__":
+    paragraphs = [par.strip() for p in sorted(pathlib.Path("data/reports").glob("*/*.txt"))
+                  for par in p.read_text(encoding="utf-8").split("\n\n") if len(par) &gt; MIN_LEN]
+    for attempt in (1, 2):
+        start = time.time()
+        vectors, computed = embed_cached(paragraphs)
+        print(f"Прохід {attempt}: текстів {len(vectors)}, пораховано заново {computed}, "
+              f"{time.time() - start:.2f} c")</code></pre>
+<pre><code>python playground/08_cache.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">Прохід 1: текстів 50, пораховано заново 50, 6.80 c
+Прохід 2: текстів 50, пораховано заново 0, 0.03 c</pre>
+<p>Кількості мають збігтися точно, а час залежить від ноутбука.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td>Назва моделі в <code>key()</code></td><td>Якщо прибрати, після зміни <code>EMBED_MODEL</code> пошук мовчки змішає несумісні вектори</td><td>Не прибирай</td></tr>
+<tr><td><code>MIN_LEN</code></td><td>Скільки коротких абзаців потрапляє в кеш і пошук</td><td>Таке саме значення, як у пошуку</td></tr>
+<tr><td>Формат кешу (JSON)</td><td>Зручно дивитися очима, але великий і повільний</td><td>До кількох тисяч текстів; далі — ChromaDB (модуль 11)</td></tr>
+</table></div>
+</details>
+<div class="done-criteria">другий прохід рахує 0 текстів; після зміни одного слова в одному зведенні заново рахується лише 1 абзац.</div></li>
 </ul></div>
 
 <h2>Тест</h2>

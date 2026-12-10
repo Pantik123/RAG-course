@@ -115,6 +115,34 @@ if __name__ == "__main__":
         for h in hybrid_search(q, k=3):
             print(f"  rrf={h['score']:.4f} vec={h['vector_score']:.2f} bm25={h['bm25_score']:.2f} "
                   f"| {h['meta']['id']}")</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">=== Т-1012
+  rrf=0.0328 vec=0.45 bm25=2.10 | 2026-12-02/transport.txt#0
+  rrf=0.0323 vec=0.44 bm25=1.95 | 2026-12-09/transport.txt#0
+  rrf=0.0159 vec=0.41 bm25=0.00 | 2026-12-02/energy.txt#0
+
+=== проблеми зі світлом
+  rrf=0.0164 vec=0.52 bm25=0.00 | 2026-12-02/energy.txt#0
+  ...</pre>
+<p><code>bm25=0.00</code> означає «спільних слів немає»: чанк знайдено лише за змістом. Обидва числа великі — обидва методи згодні, і такому результату можна вірити найбільше.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>candidates</code></td><td>Чанк, який один метод поставив на 25-те місце, не врахується</td><td>Повніше, трохи повільніше</td><td>20; на навчальних даних це вся база</td></tr>
+<tr><td><code>rrf_k</code></td><td>Перше місце в одному списку важить дуже багато</td><td>Важливіше бути в <em>обох</em> списках</td><td>60 — стандарт</td></tr>
+<tr><td><code>w[:6]</code> (довжина основи)</td><td>Різні слова зливаються («транспорт» і «трансляція» при 4)</td><td>«мосту» і «мостом» стають різними словами</td><td>5–6</td></tr>
+<tr><td><code>k</code></td><td>Точніше, але ризик пропустити</td><td>Повніше, більше шуму</td><td>Як у RAG</td></tr>
+</table></div>
+</details>
+<details class="out-box"><summary>🖥️ Навіщо в RRF число 60 <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">Чанк X: 1-й у векторному, немає в BM25
+Чанк Y: 5-й у векторному, 6-й у BM25
+
+            X        Y
+rrf_k=1     0.5000   0.3095    → виграє X: лідер одного списку
+rrf_k=60    0.0164   0.0305    → виграє Y: знайшли обидва методи</pre>
+</details>
 <div class="done-criteria"><code>python -m analyst.retrieval</code> знаходить для «Т-1012» чанки транспорту з високим bm25.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. Підключи гібридний пошук до RAG</h4>
@@ -134,6 +162,13 @@ if __name__ == "__main__":
     prompt = RAG_PROMPT.format(context=format_context(hits), question=question)
     text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.1)
     return {"answer": text, "sources": hits, "cited": extract_citations(text, len(hits))}</code></pre>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Що змінюється</th><th>Коли</th></tr>
+<tr><td><code>hybrid=False</code></td><td>Лише зміст. Поріг <code>MIN_SCORE</code> діє на кожен чанк окремо</td><td>Прості питання</td></tr>
+<tr><td><code>hybrid=True</code></td><td>Зміст + слова. Поріг перевіряє лише найкращий чанк, тож слабкі можуть потрапити в контекст</td><td>Коди, номери, назви</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">старий виклик <code>answer(q)</code> працює як раніше, а <code>answer(q, hybrid=True)</code> — з гібридним пошуком.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Скрипт оцінювання eval/run_eval.py</h4>
@@ -240,6 +275,30 @@ if __name__ == "__main__":
 <pre><code>python eval/run_eval.py
 python eval/run_eval.py --hybrid --judge</code></pre>
 <div class="note"><span class="label">ℹ️ Чому k=3</span>Навчальних даних мало: за кожну дату лише ~6 чанків. При k=6 пошук «знаходить» усе, і hit@6 завжди 100% — метрика нічого не показує. Тому за замовчуванням k=3. На реальних даних (сотні чанків) став <code>--k</code> таким самим, як у продукті.</div>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">✅ vec=+ hyb=+   6.2s  На скільки відсотків відновлено підстанцію «Північна» станом на 9 грудня?
+✅ vec=+ hyb=+   7.9s  Чому закрили міст через Сріблянку і на скільки збільшився шлях?
+❌ vec=+ hyb=+   5.1s  Де розгорнуто пункти обігріву?
+...
+
+📊 {
+ "mode": "vector",
+ "k": 3,
+ "hit@3 vector": 1.0,
+ "hit@3 hybrid": 1.0,
+ "accuracy": 0.9,
+ "avg_seconds": 6.4
+}</pre>
+<p><strong>❌ при vec=+</strong> означає: документ знайдено, а відповідь не пройшла перевірку. Відкрий файл у <code>storage/eval/</code> і прочитай <code>answer</code>. Часто модель відповіла правильно, але іншими словами («у закладі освіти №2»), тобто неточним є сам тест.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / без</th><th>Більше / з</th><th>Порада</th></tr>
+<tr><td><code>--k</code></td><td>Суворіший тест пошуку</td><td>При 6 на навчальних даних hit завжди 1.0 — тест нічого не показує</td><td>3 тут, у продукті — як у RAG</td></tr>
+<tr><td><code>must_contain</code></td><td>Коротке «4» або «6» збігається випадково: є і в «14», і в даті</td><td>Довга фраза бракує правильні відповіді, сказані інакше</td><td>Число разом з одиницею: «14 ДТП», «12 км»</td></tr>
+<tr><td><code>--judge</code></td><td>Без нього — швидко, лише ключові слова</td><td>З ним — удвічі довше, зате видно вигадки</td><td>Перед важливими рішеннями</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">виводяться ✅/❌ по кожному питанню і підсумкові метрики; результати збережено в <code>storage/eval/</code>. Запиши базові цифри в журнал — це твоя «точка відліку».</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Журнал експериментів</h4>
@@ -251,15 +310,147 @@ python eval/run_eval.py --hybrid --judge</code></pre>
 | 2 | chunk_size=400 (+ --rebuild)|           |           |          |          |     |
 | 3 | --k 2                       |           |           |          |          |     |
 | 4 | інша модель (qwen2.5:3b)    |           |           |          |          |     |</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">| # | Зміна                       | hit@3 vec | hit@3 hyb | accuracy | faithful | сек |
+|---|-----------------------------|-----------|-----------|----------|----------|-----|
+| 0 | базова (chunk 800, k=3)     | 1.00      | 1.00      | 0.90     | 0.90     | 6.4 |
+| 1 | --hybrid                    | 1.00      | 1.00      | 0.90     | 0.90     | 6.5 |
+| 2 | chunk_size=400 (+ --rebuild)| 1.00      | 1.00      | 0.80     | 0.90     | 4.8 |
+| 3 | --k 2                       | 0.90      | 1.00      | 0.90     | 1.00     | 4.9 |
+| 4 | інша модель (qwen2.5:3b)    | 1.00      | 1.00      | 0.70     | 0.70     | 2.6 |</pre>
+<p>Hit майже скрізь 1.00, тож ці питання не допоможуть обрати між налаштуваннями пошуку. Повтори таблицю зі складнішим набором: <code>python eval/run_eval.py --questions data/eval_hard.json</code>. На 10 питаннях різниця 0.1 — це одна відповідь, тобто може бути випадковістю.</p>
+</details>
 <div class="done-criteria">таблиця заповнена; обрано найкращу конфігурацію і зафіксовано її в коді (і в Git).</div></li>
 
 <li class="task" data-task="t5"><h4>Завдання 5. Твої власні питання</h4>
 <p>Візьми 10 питань, які ти записав у модулі 3, і «провальні» запити з модуля 8. Додай їх у <code>data/eval_questions.json</code> у тому ж форматі (для навчальних даних визнач очікуване джерело і ключові факти, переглянувши файли). Обов'язково додай 2 питання, на які відповіді в даних немає, з <code>"must_contain": ["немає"]</code>.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out wide">[
+  {"question": "Чи заповнена реанімація?", "date": "2026-12-09",
+   "expected_source": "health.txt", "must_contain": ["78"]},
+  {"question": "Скільки коштує ремонт мосту?", "date": "2026-12-09",
+   "expected_source": "transport.txt", "must_contain": ["немає"]}
+]</pre>
+<p>Перше питання навмисно сформульовано не словами зведення: там «інтенсивна терапія». Друге перевіряє, чи система чесно визнає, що даних немає.</p>
+</details>
 <div class="done-criteria">у наборі 20+ питань; оцінювання проходить.</div></li>
 
 <li class="task" data-task="t6"><h4>Завдання 6 ⭐. Перевір суддю</h4>
 <p>Візьми 5 відповідей, які суддя позначив <code>faithful=true</code>, і 5 — <code>false</code> (або навмисно зіпсуй відповідь, додавши вигадане число). Чи погоджуєшся ти з суддею?</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">Відповідь                                     | Суддя | Я     | Збіг
+Об'їзд довший на 12 км [1]                    | true  | true  | так
+Ремонт коштуватиме 4,5 млн грн [1] (зіпсовано)| false | false | так
+Кількість ДТП зросла більш ніж удвічі [1]     | false | true  | НІ: 6 → 14 — справді більш ніж удвічі</pre>
+<p>Типова помилка судді — бракувати правильні узагальнення, яких немає в тексті дослівно.</p>
+</details>
 <div class="done-criteria">у журналі: суддя погодився зі мною в X з 10 випадків.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Перебір параметрів за секунди</h4>
+<p>BM25 не потребує моделі, тому десятки варіантів можна перевірити миттєво. У <code>data/eval_hard.json</code> — 12 питань «людськими словами» («солярка», «реанімація», «сміття»), яких немає у зведеннях. Якщо файлу немає, скопіюй його з папки курсу.</p>
+<pre data-file="playground/16_bm25_params.py"><code>"""Перебір параметрів BM25 на тестових питаннях. Працює без LLM та ембедінгів — миттєво.
+
+    python playground/16_bm25_params.py                        # прості питання курсу
+    python playground/16_bm25_params.py data/eval_hard.json    # питання «людськими словами»
+"""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+import json
+import re
+
+from rank_bm25 import BM25Okapi
+
+from analyst.chunker import chunk_documents
+from analyst.loader import load_reports
+
+QUESTIONS = sys.argv[1] if len(sys.argv) &gt; 1 else "data/eval_questions.json"
+ITEMS = json.loads(pathlib.Path(QUESTIONS).read_text(encoding="utf-8"))
+
+
+def evaluate(stem: int = 6, k1: float = 1.5, b: float = 0.75, size: int = 800,
+             use_date: bool = True) -&gt; tuple[float, float, float]:
+    """Повертає (hit@1, hit@3, MRR)."""
+    def tokens(text: str) -&gt; list[str]:
+        return [w[:stem] for w in re.findall(r"\w+", text.lower())]
+
+    chunks = chunk_documents(load_reports(), chunk_size=size, overlap=size // 5)
+    ranks = []
+    for item in ITEMS:
+        pool = [c for c in chunks if c.meta["date"] == item["date"]] if use_date else chunks
+        scores = BM25Okapi([tokens(c.text) for c in pool], k1=k1, b=b).get_scores(tokens(item["question"]))
+        order = sorted((i for i in range(len(pool)) if scores[i] &gt; 0), key=lambda i: -scores[i])
+        right = [n for n, i in enumerate(order, 1)
+                 if (pool[i].meta["source"], pool[i].meta["date"]) == (item["expected_source"], item["date"])]
+        ranks.append(right[0] if right else 999)      # 999 — жодного спільного слова, не знайдено
+    n = len(ranks)
+    return sum(r == 1 for r in ranks) / n, sum(r &lt;= 3 for r in ranks) / n, sum(1 / r for r in ranks) / n
+
+
+if __name__ == "__main__":
+    print(f"{'варіант':&lt;28} {'hit@1':&gt;6} {'hit@3':&gt;6} {'MRR':&gt;6}")
+    for name, params in [
+        ("базовий (stem=6, size=800)", {}),
+        ("stem=3", {"stem": 3}), ("stem=4", {"stem": 4}), ("stem=5", {"stem": 5}),
+        ("без обрізання", {"stem": 99}),
+        ("k1=0.5", {"k1": 0.5}), ("k1=3", {"k1": 3}),
+        ("b=0", {"b": 0}), ("b=1", {"b": 1}),
+        ("size=300", {"size": 300}), ("size=1500", {"size": 1500}),
+        ("без фільтра дати", {"use_date": False}),
+    ]:
+        print(f"{name:&lt;28} " + " ".join(f"{v:&gt;6.2f}" for v in evaluate(**params)))</code></pre>
+<pre><code>python playground/16_bm25_params.py
+python playground/16_bm25_params.py data/eval_hard.json</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">$ python playground/16_bm25_params.py
+варіант                       hit@1  hit@3    MRR
+базовий (stem=6, size=800)     1.00   1.00   1.00
+stem=3                         1.00   1.00   1.00
+stem=4                         0.90   1.00   0.95
+stem=5                         1.00   1.00   1.00
+без обрізання                  1.00   1.00   1.00
+k1=0.5                         1.00   1.00   1.00
+k1=3                           1.00   1.00   1.00
+b=0                            1.00   1.00   1.00
+b=1                            1.00   1.00   1.00
+size=300                       1.00   1.00   1.00
+size=1500                      1.00   1.00   1.00
+без фільтра дати               0.60   1.00   0.80
+
+$ python playground/16_bm25_params.py data/eval_hard.json
+варіант                       hit@1  hit@3    MRR
+базовий (stem=6, size=800)     0.58   0.75   0.67
+stem=3                         0.58   0.83   0.73
+stem=4                         0.58   0.75   0.67
+stem=5                         0.58   0.75   0.65
+без обрізання                  0.50   0.67   0.57
+k1=0.5                         0.58   0.75   0.67
+k1=3                           0.50   0.75   0.63
+b=0                            0.50   0.75   0.63
+b=1                            0.58   0.75   0.67
+size=300                       0.50   0.75   0.61
+size=1500                      0.58   0.75   0.67
+без фільтра дати               0.17   0.67   0.39</pre>
+<p>Що тут видно:</p>
+<ul>
+<li><strong>Легкий набір каже «все ідеально»</strong> майже за будь-яких налаштувань. Якщо тест завжди дає 1.00, він замалий або запростий.</li>
+<li><strong>Найважливіший параметр — фільтр дати.</strong> Без нього hit@1 падає з 0.58 до 0.17: програма знаходить правильну тему за неправильний тиждень.</li>
+<li><strong>Обрізання слів допомагає:</strong> без нього hit@3 падає з 0.75 до 0.67.</li>
+<li><strong>Навіть найкращий варіант не дає 1.00.</strong> Слів «солярка» і «заправити» у зведеннях немає, і BM25 безсилий. Саме тут допоможе векторний пошук.</li>
+</ul>
+<p>Різниця між 0.58 і 0.50 — це одне питання з 12. Не налаштовуй систему під таку дрібницю: потрібно 50+ питань.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td><code>stem</code></td><td>Зливає різні слова</td><td>Не впізнає відмінків</td><td>5–6; тут 3 теж спрацювало, але на великій базі дасть шум</td></tr>
+<tr><td><code>k1</code></td><td>0.5 — досить однієї згадки слова</td><td>3 — багаторазові повтори важать більше</td><td>1.2–2.0</td></tr>
+<tr><td><code>b</code></td><td>0 — довжина чанка не враховується</td><td>1 — довгі чанки сильно «штрафуються»</td><td>0.75</td></tr>
+<tr><td><code>size</code></td><td>300 — відповідь і слова питання можуть опинитися в різних чанках</td><td>1500 — увесь документ в одному чанку</td><td>800</td></tr>
+</table></div>
+<p><strong>hit@1</strong> — потрібний документ на першому місці; <strong>hit@3</strong> — серед трьох перших; <strong>MRR</strong> — середнє від 1/місце (1-ше → 1, 2-ге → 0.5, 4-те → 0.25). MRR найчутливіший, тому зручний для порівняння.</p>
+</details>
+<div class="done-criteria">обидві таблиці збігаються з прикладом; у журналі — який параметр найважливіший і чому прості питання цього не показали.</div></li>
 </ul></div>
 
 <h2>Тест</h2>

@@ -144,6 +144,23 @@ def indexed_dates() -> list[str]:
 
 def delete_date(date: str) -> None:
     get_collection().delete(where={"date": date})</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">&gt;&gt;&gt; from analyst.store import build_where
+&gt;&gt;&gt; build_where(date="2026-12-09")
+{'date': '2026-12-09'}
+&gt;&gt;&gt; build_where(date_from="2026-12-02", date_to="2026-12-09", topic="health")
+{'$and': [{'date_int': {'$gte': 20261202}}, {'date_int': {'$lte': 20261209}}, {'topic': 'health'}]}
+&gt;&gt;&gt; build_where()          # нічого не поверне: None = без фільтра</pre>
+<p>Фільтр можна перевірити без бази й моделі. Якщо пошук нічого не знаходить, почни саме звідси.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>hnsw:space</code></td><td>Як міряти відстань: <code>cosine</code> — лише напрям, <code>l2</code> (типово) — ще й довжина вектора, <code>ip</code> — скалярний добуток</td><td><code>cosine</code>. Після зміни потрібен <code>--rebuild</code>: для наявної колекції вона не застосується</td></tr>
+<tr><td><code>batch_size</code></td><td>Менше — повільніше, більше — потрібно більше пам'яті. На результат не впливає</td><td>32</td></tr>
+<tr><td><code>round(1 - dist, 3)</code></td><td>Перетворює відстань на схожість: більше = краще</td><td>Не плутай: у ChromaDB менше = краще</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">файл без помилок імпортується: <code>python -c "import analyst.store"</code>.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. Команда індексації analyst/index.py</h4>
@@ -183,6 +200,26 @@ if __name__ == "__main__":
     print(f"✅ Готово. У базі {total} чанків. Дати: {indexed_dates()}")</code></pre>
 <pre><code>python -m analyst.index
 python -m analyst.index          # вдруге — кількість чанків не зросла (upsert!)</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">$ python -m analyst.index
+Документів: 10, чанків: 12
+  проіндексовано 12/12
+✅ Готово. У базі 12 чанків. Дати: ['2026-12-02', '2026-12-09']
+
+$ python -m analyst.index      # вдруге
+Документів: 10, чанків: 12
+  проіндексовано 12/12
+✅ Готово. У базі 12 чанків. Дати: ['2026-12-02', '2026-12-09']</pre>
+<p>Після другого запуску в базі ті самі 12 чанків, а не 24. Це і є ідемпотентність.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Режим</th><th>Що робить</th><th>Коли</th></tr>
+<tr><td>без параметрів</td><td>Додає або оновлює все. Чанки видалених файлів <em>лишаються</em> в базі</td><td>Звичайний запуск</td></tr>
+<tr><td><code>--date</code></td><td>Видаляє чанки лише цієї дати та індексує її заново</td><td>Щодня або після виправлення зведення</td></tr>
+<tr><td><code>--rebuild</code></td><td>Видаляє всю базу. Найповільніше, зате точно без «хвостів»</td><td>Після зміни <code>EMBED_MODEL</code>, <code>chunk_size</code> або <code>hnsw:space</code></td></tr>
+</table></div>
+</details>
 <div class="done-criteria">з'явилася папка <code>storage/chroma</code>; після повторного запуску кількість чанків та сама.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Пошук з фільтрами</h4>
@@ -205,11 +242,89 @@ show("Лише 2026-12-09", search(q, k=4, date="2026-12-09"))
 show("Лише 2026-12-02", search(q, k=4, date="2026-12-02"))
 show("Тема health, обидві дати", search("завантаженість лікарні", k=4, topic="health"))
 show("Діапазон дат", search("ціни на пальне", k=4, date_from="2026-12-02", date_to="2026-12-09"))</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">=== Без фільтра ===
+0.634 | 2026-12-02 | transport.txt | '[2026-12-02 | ЗВЕДЕННЯ: ТРАНСПОРТ І ДОРОГИ]…'
+0.627 | 2026-12-09 | transport.txt | '[2026-12-09 | ЗВЕДЕННЯ: ТРАНСПОРТ І ДОРОГИ]…'
+0.471 | 2026-12-09 | health.txt    | '[2026-12-09 | ЗВЕДЕННЯ: ОХОРОНА ЗДОРОВ'Я]…'
+0.452 | 2026-12-09 | transport.txt | '[2026-12-09 | ЗВЕДЕННЯ: ТРАНСПОРТ І ДОРОГИ]…'
+
+=== Лише 2026-12-09 ===
+0.627 | 2026-12-09 | transport.txt | …
+0.471 | 2026-12-09 | health.txt    | …</pre>
+<p>Без фільтра застаріле зведення може опинитися першим. З фільтром воно не має шансів, а схожості решти чанків не змінюються.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / без фільтра</th><th>Більше / вужчий фільтр</th><th>Порада</th></tr>
+<tr><td><code>k</code></td><td>Швидко, але можна пропустити потрібне</td><td>Більше, ніж є у фільтрі, не поверне: за 2026-12-09 лише 6 чанків</td><td>4–6</td></tr>
+<tr><td>Фільтри <code>date</code>, <code>topic</code></td><td>Без них старе змішується з новим</td><td>Занадто вузький фільтр сховає зв'язок між темами (міст → швидка)</td><td>Дата — майже завжди, тема — лише коли впевнений</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">з фільтром дати повертаються лише чанки цієї дати; пошук займає частки секунди (а не перераховує всі ембедінги).</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Додай нову дату</h4>
 <p>Створи папку <code>data/reports/2026-12-10</code> і в ній <code>energy.txt</code> з власним вигаданим зведенням (наприклад, підстанцію відновлено на 100%). Проіндексуй лише її: <code>python -m analyst.index --date 2026-12-10</code>. Перевір пошуком. Потім видали папку і виконай <code>python -m analyst.index --rebuild</code>, щоб повернутися до навчальних даних.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out wide">Документів: 1, чанків: 1
+  проіндексовано 1/1
+✅ Готово. У базі 13 чанків. Дати: ['2026-12-02', '2026-12-09', '2026-12-10']</pre>
+<p>Було 12, стало 13: решту бази не зачеплено. Довше зведення (понад ~800 символів) дасть 2 чанки.</p>
+</details>
 <div class="done-criteria">ти вмієш додавати дані інкрементально і перебудовувати базу.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Ревізія бази</h4>
+<p>Коли пошук «не бачить» документ, причина часто в тому, що його немає в базі. Перевірка:</p>
+<pre data-file="playground/11_stats.py"><code>"""Ревізія бази: що насправді лежить у ChromaDB."""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from collections import Counter
+
+from analyst.loader import list_dates
+from analyst.store import get_collection
+
+MIN_CHARS = 120     # коротші чанки майже напевно — «уламки» без змісту
+
+data = get_collection().get(include=["documents", "metadatas"])
+metas, texts = data["metadatas"], data["documents"]
+
+print("Чанків у базі:", len(texts))
+for (date, topic), n in sorted(Counter((m["date"], m["topic"]) for m in metas).items()):
+    print(f"  {date}  {topic:&lt;10} {n}")
+
+print("Дати є на диску, але не в базі:", sorted(set(list_dates()) - {m["date"] for m in metas}) or "немає")
+print("Дати є в базі, але не на диску:", sorted({m["date"] for m in metas} - set(list_dates())) or "немає")
+print(f"Чанки, коротші за {MIN_CHARS} символів:", [m["id"] for m, t in zip(metas, texts) if len(t) &lt; MIN_CHARS] or "немає")
+print("Повністю однакові чанки:", len(texts) - len(set(texts)))</code></pre>
+<pre><code>python playground/11_stats.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">Чанків у базі: 12
+  2026-12-02  economy    1
+  2026-12-02  energy     2
+  2026-12-02  health     1
+  2026-12-02  transport  1
+  2026-12-02  utilities  1
+  2026-12-09  economy    1
+  2026-12-09  energy     1
+  2026-12-09  health     1
+  2026-12-09  transport  2
+  2026-12-09  utilities  1
+Дати є на диску, але не в базі: немає
+Дати є в базі, але не на диску: немає
+Чанки, коротші за 120 символів: немає
+Повністю однакові чанки: 0</pre>
+<p>Два чанки мають лише <code>energy</code> за 02.12 (828 символів) і <code>transport</code> за 09.12 (824): вони трохи довші за ліміт 800. Решта вмістилася цілком.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри і показники звіту</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр / рядок звіту</th><th>Якщо менше</th><th>Якщо більше / не порожньо</th><th>Що робити</th></tr>
+<tr><td><code>MIN_CHARS</code></td><td>Ловить лише порожні уламки</td><td>Позначатиме й нормальні короткі чанки</td><td>120: це трохи більше за довжину заголовка чанка</td></tr>
+<tr><td>Дати «є на диску, але не в базі»</td><td>—</td><td>Забув проіндексувати</td><td><code>python -m analyst.index --date …</code></td></tr>
+<tr><td>Дати «є в базі, але не на диску»</td><td>—</td><td>Папку видалено, а чанки лишилися</td><td><code>python -m analyst.index --rebuild</code></td></tr>
+</table></div>
+</details>
+<div class="done-criteria">звіт без розбіжностей; створи папку з новою датою, не індексуючи, — і побач її у звіті.</div></li>
 </ul></div>
 
 <h2>Тест</h2>

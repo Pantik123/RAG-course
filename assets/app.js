@@ -95,7 +95,7 @@ function buildToc() {
 
 /* ---------- Code: copy buttons + simple comment highlight ---------- */
 function enhanceCode() {
-  document.querySelectorAll("pre").forEach((pre) => {
+  document.querySelectorAll("pre:not(.out)").forEach((pre) => { // .out — приклад виводу, не код
     const code = pre.querySelector("code") || pre;
     // підсвічуємо коментарі (# ... та // ...), не чіпаючи URL
     code.innerHTML = code.innerHTML.replace(/(^|\s)(#(?!!)[^\n]*|\/\/ [^\n]*)/g, '$1<span class="c">$2</span>');
@@ -227,6 +227,115 @@ function buildRoadmap() {
   if (reset) reset.onclick = () => { if (confirm("Скинути весь прогрес курсу?")) { localStorage.removeItem(STORE_KEY); location.reload(); } };
 }
 
+/* ---------- Лабораторія: temperature і top_p (модуль 2) ---------- */
+const SAMPLING_TOKENS = [["напружена", 3.0], ["стабільна", 2.4], ["складна", 1.9], ["контрольована", 1.2], ["невідома", 0.2], ["фіолетова", -1.5]];
+
+function samplingProbs(temperature, topP) {
+  if (temperature === 0) return SAMPLING_TOKENS.map((_, i) => (i === 0 ? 1 : 0)); // завжди найімовірніший
+  const exp = SAMPLING_TOKENS.map(([, logit]) => Math.exp(logit / temperature));
+  const sum = exp.reduce((a, b) => a + b, 0);
+  const probs = exp.map((e) => e / sum); // токени вже впорядковані за спаданням
+  let acc = 0;
+  const kept = probs.map((p) => { const keep = acc < topP - 1e-9; acc += p; return keep ? p : 0; });
+  const keptSum = kept.reduce((a, b) => a + b, 0);
+  return kept.map((p) => p / keptSum);
+}
+
+function buildSamplingLab() {
+  const el = document.getElementById("lab-sampling");
+  if (!el) return;
+  el.className = "lab";
+  el.innerHTML = `<div class="lab-controls">
+      <label>temperature: <output id="ls-t"></output><input type="range" id="ls-temp" min="0" max="2" step="0.1" value="0.7"></label>
+      <label>top_p: <output id="ls-p"></output><input type="range" id="ls-topp" min="0.1" max="1" step="0.05" value="1"></label>
+    </div>
+    <p class="lab-prompt">Обстановка в громаді сьогодні <strong>…</strong></p>
+    <div id="ls-bars"></div>
+    <button class="btn" id="ls-run">Згенерувати 10 разів</button>
+    <p id="ls-out" class="lab-out" aria-live="polite"></p>`;
+  const $ = (id) => document.getElementById(id);
+  let probs = [];
+  const render = () => {
+    const t = +$("ls-temp").value, p = +$("ls-topp").value;
+    $("ls-t").textContent = t.toFixed(1);
+    $("ls-p").textContent = p.toFixed(2);
+    probs = samplingProbs(t, p);
+    $("ls-bars").innerHTML = SAMPLING_TOKENS.map(([w], i) => `<div class="lab-row ${probs[i] ? "" : "off"}">
+      <span>${w}</span><div class="bar"><span style="width:${probs[i] * 100}%"></span></div><span>${(probs[i] * 100).toFixed(1)}%</span></div>`).join("");
+    $("ls-out").textContent = "";
+  };
+  $("ls-temp").oninput = $("ls-topp").oninput = render;
+  $("ls-run").onclick = () => {
+    const picks = Array.from({ length: 10 }, () => {
+      let r = Math.random();
+      const i = probs.findIndex((p) => (r -= p) < 0);
+      return SAMPLING_TOKENS[i < 0 ? 0 : i][0];
+    });
+    $("ls-out").textContent = `${picks.join(" · ")}  (різних: ${new Set(picks).size})`;
+  };
+  render();
+}
+
+/* ---------- Лабораторія: chunk_size і overlap (модуль 10) ---------- */
+/* Точна копія split_text() з analyst/chunker.py; tail — довжина перекриття на початку чанка. */
+function splitText(text, size, overlap) {
+  const units = [];
+  text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).forEach((par) => {
+    if (par.length <= size) units.push(par);
+    else units.push(...par.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean));
+  });
+  const chunks = [];
+  let current = "", tailLen = 0;
+  units.forEach((unit) => {
+    if (current && current.length + unit.length + 2 > size) {
+      chunks.push({ text: current, tail: tailLen });
+      let tail = overlap ? current.slice(-overlap) : "";
+      if (tail.includes(" ")) tail = tail.slice(tail.indexOf(" ") + 1);
+      current = tail ? `…${tail}\n\n${unit}` : unit;
+      tailLen = tail ? tail.length + 1 : 0;
+    } else current = current ? `${current}\n\n${unit}` : unit;
+  });
+  if (current) chunks.push({ text: current, tail: tailLen });
+  return chunks;
+}
+
+function buildChunkLab() {
+  const el = document.getElementById("lab-chunks");
+  const src = document.getElementById("lab-chunks-text");
+  if (!el || !src) return;
+  const text = src.textContent.trim();
+  el.className = "lab";
+  el.innerHTML = `<div class="lab-controls">
+      <label>chunk_size: <output id="lc-s"></output><input type="range" id="lc-size" min="150" max="1000" step="50" value="300"></label>
+      <label>overlap: <output id="lc-o"></output><input type="range" id="lc-over" min="0" max="200" step="10" value="60"></label>
+    </div>
+    <p id="lc-sum" aria-live="polite"></p><div id="lc-list"></div>`;
+  const $ = (id) => document.getElementById(id);
+  const render = () => {
+    const size = +$("lc-size").value, overlap = +$("lc-over").value;
+    $("lc-s").textContent = size;
+    $("lc-o").textContent = overlap;
+    const chunks = splitText(text, size, overlap);
+    const longest = Math.max(...chunks.map((c) => c.text.length));
+    $("lc-sum").innerHTML = `Чанків: <strong>${chunks.length}</strong> · найдовший: <strong>${longest}</strong> символів` +
+      (longest > size ? " — більше за chunk_size: ліміт перевірено до додавання перекриття" : "");
+    $("lc-list").innerHTML = "";
+    chunks.forEach((c, i) => {
+      const box = document.createElement("div");
+      box.className = "lab-chunk";
+      const title = document.createElement("small");
+      title.textContent = `чанк ${i} · ${c.text.length} символів`;
+      const mark = document.createElement("mark");
+      mark.textContent = c.text.slice(0, c.tail);
+      box.append(title, mark, c.text.slice(c.tail));
+      $("lc-list").append(box);
+    });
+  };
+  $("lc-size").oninput = $("lc-over").oninput = render;
+  render();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  buildSamplingLab(); buildChunkLab();
   buildSidebar(); buildHeader(); enhanceCode(); enhanceTasks(); buildQuiz(); buildFooter(); buildRoadmap(); buildToc();
 });

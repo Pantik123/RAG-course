@@ -1,0 +1,14 @@
+[
+  {"question": "Де люди можуть зігрітися під час морозів?", "date": "2026-12-09", "expected_source": "utilities.txt", "must_contain": ["школ", "будинку культури"]},
+  {"question": "Чому швидка довше їде до Підгірного?", "date": "2026-12-09", "expected_source": "health.txt", "must_contain": ["15"]},
+  {"question": "Чи вистачить солярки для резервного живлення?", "date": "2026-12-09", "expected_source": "energy.txt", "must_contain": ["3"]},
+  {"question": "Скільки людей лишилося без роботи?", "date": "2026-12-09", "expected_source": "economy.txt", "must_contain": ["1 162"]},
+  {"question": "Скільки аварій трапилося на шляхах?", "date": "2026-12-09", "expected_source": "transport.txt", "must_contain": ["14"]},
+  {"question": "Чи є світло в Лісовому?", "date": "2026-12-09", "expected_source": "energy.txt", "must_contain": ["стабільн"]},
+  {"question": "Чи все гаразд із Т-1012?", "date": "2026-12-09", "expected_source": "transport.txt", "must_contain": ["закрит"]},
+  {"question": "Скільки коштує заправити авто?", "date": "2026-12-09", "expected_source": "economy.txt", "must_contain": ["57,20"]},
+  {"question": "Чи заповнена реанімація?", "date": "2026-12-09", "expected_source": "health.txt", "must_contain": ["78"]},
+  {"question": "Чому не вивозять сміття вчасно?", "date": "2026-12-09", "expected_source": "utilities.txt", "must_contain": ["ожелед"]},
+  {"question": "Чи надійний міст, чи є пошкодження?", "date": "2026-12-02", "expected_source": "transport.txt", "must_contain": ["тріщин"]},
+  {"question": "Чому в частині багатоповерхівок холодно?", "date": "2026-12-02", "expected_source": "utilities.txt", "must_contain": ["труб"]}
+]

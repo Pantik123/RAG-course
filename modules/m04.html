@@ -63,6 +63,11 @@
 <pre><code>python --version
 pip --version</code></pre>
 <p>🍎 macOS: <code>brew install python@3.12</code>, далі використовуй <code>python3</code> замість <code>python</code>.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out">Python 3.12.10
+pip 26.2 from C:\...\site-packages\pip (python 3.12)</pre>
+<p>У кінці рядка pip вказано версію Python. Якщо вона інша, ніж у першому рядку, pip ставить бібліотеки «не в той» Python: використовуй <code>python -m pip</code>.</p>
+</details>
 <div class="done-criteria">команда показує <code>Python 3.11.x</code> або новішу.</div></li>
 
 <li class="task" data-task="t2"><h4>Крок 2. VS Code + розширення</h4>
@@ -90,6 +95,20 @@ ollama list                 # перевірити, що моделі на мі�
 <p>Поговори з моделлю прямо в терміналі (вихід — <code>/bye</code>):</p>
 <pre><code>ollama run qwen2.5:7b
 >>> Поясни трьома реченнями, що таке RAG.</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">NAME             ID              SIZE      MODIFIED
+bge-m3:latest    7907646426..    1.2 GB    2 minutes ago
+qwen2.5:7b       845dbda0ea..    4.7 GB    9 minutes ago</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td>Розмір моделі (3b / 7b)</td><td>Швидша, менше пам'яті, частіше плутає факти й мову</td><td>Точніша, але повільніша; не влізла у відеопам'ять — частково працює на процесорі</td><td>Почни з 7b; якщо відповідь довша за хвилину — 3b</td></tr>
+<tr><td>Квантизація (<code>q4</code> / <code>q8</code>)</td><td>Менший файл, трохи нижча якість</td><td>Якість ближча до оригіналу, пам'яті майже вдвічі більше</td><td>Стандартна q4 — добрий вибір</td></tr>
+<tr><td><code>OLLAMA_KEEP_ALIVE</code></td><td>Модель швидко вивантажується, і перший запит після паузи повільний</td><td>Пам'ять довго зайнята</td><td><code>30m</code> під час роботи (типово 5 хв)</td></tr>
+</table></div>
+<p>Команда <code>ollama ps</code> показує, чи модель працює на GPU чи CPU: це головна причина різниці у швидкості.</p>
+</details>
 <div class="done-criteria">модель відповідає українською. Запиши в журнал, скільки секунд вона «думала» — це твій орієнтир швидкості.</div></li>
 
 <li class="task" data-task="t5"><h4>Крок 5. Структура проєкту</h4>
@@ -97,10 +116,24 @@ ollama list                 # перевірити, що моделі на мі�
 <pre><code>mkdir analyst, playground, data, storage, eval, app
 New-Item analyst\__init__.py
 # скопіюй навчальні дані курсу (заміни шлях на свій!)
-Copy-Item -Recurse "C:\шлях\до\RAG-course\data\reports" data\
-Copy-Item "C:\шлях\до\RAG-course\data\eval_questions.json" data\</code></pre>
+Copy-Item -Recurse "C:\шлях\до\RAG-course\data\*" data\</code></pre>
 <p>🍎 macOS/Linux: <code>mkdir analyst playground data storage eval app && touch analyst/__init__.py && cp -r /шлях/до/RAG-course/data/* data/</code></p>
 <p>Файл <code>analyst/__init__.py</code> (може бути порожнім) перетворює папку на <strong>пакет Python</strong> — це дозволить писати <code>from analyst.llm import ask</code>.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ звірено з даними</span></summary>
+<pre class="out wide">situation-analyst/
+├── analyst/__init__.py
+├── app/
+├── data/
+│   ├── eval_hard.json
+│   ├── eval_questions.json
+│   ├── facts_example/     2 файли
+│   └── reports/
+│       ├── 2026-12-02/    5 файлів
+│       └── 2026-12-09/    5 файлів
+├── eval/
+├── playground/
+└── storage/</pre>
+</details>
 <div class="done-criteria">у VS Code видно папки, а в <code>data/reports</code> — дві папки з датами по 5 файлів.</div></li>
 
 <li class="task" data-task="t6"><h4>Крок 6. Віртуальне середовище і бібліотеки</h4>
@@ -114,6 +147,14 @@ Copy-Item "C:\шлях\до\RAG-course\data\eval_questions.json" data\</code></p
 pip install ollama python-dotenv numpy
 pip freeze > requirements.txt</code></pre>
 <p>У VS Code: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> → «Python: Select Interpreter» → обери той, що в <code>.venv</code>.</p>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>-m venv .venv</code></td><td>Назва папки середовища; VS Code знаходить <code>.venv</code> сам</td><td>Не змінюй</td></tr>
+<tr><td><code>-Scope CurrentUser</code></td><td>Дозвіл на скрипти лише для твого користувача, права адміністратора не потрібні</td><td>Не став <code>LocalMachine</code></td></tr>
+<tr><td><code>pip freeze</code></td><td>Записує точні версії, щоб на іншому комп'ютері все працювало так само</td><td>Повторюй після кожного <code>pip install</code></td></tr>
+</table></div>
+</details>
 <div class="done-criteria"><code>pip list</code> показує <code>ollama</code>, а файл <code>requirements.txt</code> існує.</div></li>
 
 <li class="task" data-task="t7"><h4>Крок 7. Перша програма</h4>
@@ -132,6 +173,13 @@ print(response["message"]["content"])
 print(f"\n⏱ Час відповіді: {time.time() - start:.1f} c")</code></pre>
 <p>Запусти з кореня проєкту:</p>
 <pre><code>python playground/04_hello.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">RAG — це підхід, за якого система спершу знаходить потрібні документи,
+а потім мовна модель формує відповідь на їх основі.
+
+⏱ Час відповіді: 14.2 c</pre>
+<p>Запусти вдруге: час має помітно впасти, бо модель уже завантажена в пам'ять.</p>
+</details>
 <div class="done-criteria">у терміналі відповідь моделі і час. 🎉 Твоя програма вперше поговорила зі штучним інтелектом.</div></li>
 
 <li class="task" data-task="t8"><h4>Крок 8. Git: перша точка збереження</h4>
@@ -144,6 +192,68 @@ storage/
 git add .
 git commit -m "Модуль 4: середовище і перша програма"</code></pre>
 <div class="done-criteria"><code>git log</code> показує твій коміт. Надалі роби коміт після кожного модуля.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Скрипт самодіагностики</h4>
+<p>Замість гадати, чому не працює, перевір усе однією командою:</p>
+<pre data-file="playground/04_check.py"><code>"""Діагностика середовища: показує, що готово, а що треба виправити."""
+import importlib.util
+import json
+import pathlib
+import sys
+import urllib.request
+
+HOST = "http://localhost:11434"
+TIMEOUT = 3                                   # секунд чекати на Ollama
+LIBS = ["ollama", "dotenv", "numpy"]
+MODELS = ["qwen2.5", "bge-m3"]                # достатньо початку назви
+
+
+def show(ok: bool, name: str, hint: str = "") -&gt; bool:
+    print(("✅" if ok else "❌"), name, "" if ok else f"→ {hint}")
+    return ok
+
+
+results = [
+    show(sys.version_info &gt;= (3, 11), f"Python {sys.version.split()[0]}", "потрібен 3.11+"),
+    show(sys.prefix != sys.base_prefix, "віртуальне середовище активне", r".venv\Scripts\Activate.ps1"),
+]
+for lib in LIBS:
+    results.append(show(importlib.util.find_spec(lib) is not None, f"бібліотека {lib}", "pip install"))
+
+n = len(list(pathlib.Path("data/reports").glob("*/*.txt")))
+results.append(show(n &gt;= 10, f"зведень у data/reports: {n}", "скопіюй дані курсу (крок 5)"))
+
+try:
+    with urllib.request.urlopen(f"{HOST}/api/tags", timeout=TIMEOUT) as r:
+        names = [m["name"] for m in json.load(r)["models"]]
+    results.append(show(True, "Ollama відповідає"))
+    for model in MODELS:
+        results.append(show(any(x.startswith(model) for x in names), f"модель {model}", "ollama pull"))
+except OSError:
+    results.append(show(False, "Ollama відповідає", "запусти програму Ollama або `ollama serve`"))
+
+print(f"\nГотово {sum(results)} з {len(results)}")</code></pre>
+<pre><code>python playground/04_check.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out">✅ Python 3.12.10
+✅ віртуальне середовище активне
+✅ бібліотека ollama
+✅ бібліотека dotenv
+✅ бібліотека numpy
+✅ зведень у data/reports: 10
+❌ Ollama відповідає → запусти програму Ollama або `ollama serve`
+
+Готово 6 з 7</pre>
+<p>Тут навмисно показано випадок із проблемою: Ollama не запущена. Після стрілки — підказка, що робити. Коли все гаразд, додадуться два рядки про моделі й буде «Готово 9 з 9».</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / коротше</th><th>Більше / довше</th><th>Порада</th></tr>
+<tr><td><code>TIMEOUT</code></td><td>Швидко повідомить про проблему, але на слабкому ноутбуці може помилитися</td><td>Довше чекатиме, якщо Ollama вимкнена</td><td>3 с достатньо</td></tr>
+<tr><td><code>MODELS</code></td><td>Початок назви (<code>qwen2.5</code>) підійде і для 3b, і для 7b</td><td>Повна назва (<code>qwen2.5:7b</code>) — сувора перевірка</td><td>Зміни, якщо береш іншу модель</td></tr>
+</table></div>
+</details>
+<div class="done-criteria">усі рядки — ✅. Запускай цей скрипт щоразу, коли «раптом нічого не працює».</div></li>
 </ul></div>
 
 <h3>Типові проблеми</h3>

@@ -106,6 +106,19 @@ NUM_CTX = int(os.getenv("NUM_CTX", "8192"))             # розмір конт�
 DATA_DIR = os.getenv("DATA_DIR", "data/reports")
 STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")
 DB_DIR = os.getenv("DB_DIR", "storage/chroma")</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out">qwen2.5:7b</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td><code>ollama</code> — локально і безкоштовно; <code>claude</code> — якісніше, але дані йдуть у хмару</td><td>Починай з <code>ollama</code></td></tr>
+<tr><td><code>CHAT_MODEL</code></td><td>Якість і швидкість усіх відповідей продукту</td><td>Назва має бути точно як в <code>ollama list</code></td></tr>
+<tr><td><code>EMBED_MODEL</code></td><td>Якість пошуку. Після зміни стара база не підходить</td><td>Змінив — виконай <code>--rebuild</code> (модуль 11)</td></tr>
+<tr><td><code>NUM_CTX</code></td><td>Скільки токенів бачить модель. Замало — частина тексту мовчки зникає; забагато — росте витрата пам'яті</td><td>8192; якщо бракує пам'яті — 4096</td></tr>
+</table></div>
+<p>Змінні середовища важливіші за <code>.env</code>. Якщо правка у файлі не діє, перевір, чи не задано змінну в терміналі.</p>
+</details>
 <div class="done-criteria"><code>python -c "from analyst import config; print(config.CHAT_MODEL)"</code> друкує назву моделі.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. Модуль analyst/llm.py</h4>
@@ -186,6 +199,20 @@ def _chat_claude(messages: list[dict], system: str | None, json_schema: dict | N
 if __name__ == "__main__":
     print(ask("Поясни одним реченням, що таке ембедінг.", system="Відповідай українською."))</code></pre>
 <p>Перевір: <code>python -m analyst.llm</code></p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">Ембедінг — це числове подання тексту у вигляді вектора, де близькі за змістом
+тексти мають близькі вектори.</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / не задано</th><th>Більше / задано</th><th>Порада</th></tr>
+<tr><td><code>temperature</code></td><td>Однакові відповіді на однаковий запит</td><td>Різноманітніші, але ризикованіші</td><td>0 — JSON і факти; 0.1–0.2 — тексти</td></tr>
+<tr><td><code>num_ctx</code></td><td>Швидше, менше пам'яті; довгий текст обрізається</td><td>Вміщує більше зведень; повільніше</td><td>Запит + відповідь мають уміститися</td></tr>
+<tr><td><code>json_schema</code></td><td><code>None</code> — вільний текст</td><td>Схема — гарантований формат JSON</td><td>Потрібна, коли відповідь читає код (модуль 13)</td></tr>
+<tr><td><code>system</code></td><td>Без нього модель сама обирає стиль і мову</td><td>Правила діють на всю розмову</td><td>Постійні правила — сюди, дані — у <code>prompt</code></td></tr>
+</table></div>
+<p>У режимі Claude наш код не передає <code>temperature</code> і <code>num_ctx</code>. Довжину відповіді там обмежує <code>max_tokens=16000</code>.</p>
+</details>
 <div class="done-criteria">модель відповідає. Це файл, який житиме у фінальному продукті без змін.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Чат з пам'яттю</h4>
@@ -207,6 +234,23 @@ while True:
     history.append({"role": "assistant", "content": answer})
     print("ШІ:", answer)</code></pre>
 <p>Перевір пам'ять: скажи «Мене звати Андрій», потім спитай «Як мене звати?». Потім заміни <code>chat(history, system=SYSTEM)</code> на <code>chat([history[-1]], system=SYSTEM)</code> (передаємо лише останнє питання) — і повтори.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out"># передаємо всю історію
+Ти: Мене звати Андрій
+ШІ: Приємно познайомитися, Андрію! Чим допомогти?
+Ти: Як мене звати?
+ШІ: Вас звати Андрій.
+
+# передаємо лише history[-1]
+Ти: Як мене звати?
+ШІ: Я не знаю вашого імені — ви його не називали.</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>
+<tr><td>Довжина <code>history</code></td><td>Модель забуває початок розмови</td><td>Кожен запит довший і повільніший</td><td>Надсилай останні 10 повідомлень: <code>history[-10:]</code></td></tr>
+</table></div>
+</details>
 <div class="done-criteria">ти на власні очі побачив, що «пам'ять» — це лише список <code>history</code>.</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Експеримент з температурою</h4>
@@ -220,6 +264,23 @@ for t in [0.0, 0.7, 1.5]:
     print(f"\n=== temperature={t} ===")
     for _ in range(3):
         print(" -", ask(PROMPT, temperature=t).strip())</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">=== temperature=0.0 ===
+ - Аналітик обстановки
+ - Аналітик обстановки
+ - Аналітик обстановки
+
+=== temperature=0.7 ===
+ - Обрій подій
+ - Аналітик зведень
+ - СитуАналіз
+
+=== temperature=1.5 ===
+ - Пульс-Око громади
+ - Зведеннєвий Компас
+ - Тривогограф 360</pre>
+<p>Чому так відбувається, видно на повзунках у лабораторії <a href="m02.html">модуля 2</a>.</p>
+</details>
 <div class="done-criteria">при 0.0 назви майже однакові, при 1.5 — дуже різні (іноді дивні). Запиши висновок у журнал.</div></li>
 
 <li class="task" data-task="t5"><h4>Завдання 5. Стрімінг і перше «аналітичне» завдання</h4>
@@ -234,11 +295,80 @@ prompt = f"Стисни зведення до 3 пунктів, у кожном�
 for piece in stream(prompt, system="Ти — аналітик. Пиши українською, без вступів."):
     print(piece, end="", flush=True)
 print()</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">- Міст через Сріблянку закрито орієнтовно на 6 тижнів, об'їзд довший на 12 км.
+- Автобус №5 відновлено, але час у дорозі зріс з 25 до 40 хвилин.
+- За тиждень сталося 14 ДТП (було 6), 5 постраждалих; головна причина — ожеледиця.</pre>
+<p>Усі числа тут є у зведенні. У своїй відповіді перевір, чи модель не переплутала 14 ДТП і 5 постраждалих.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>flush=True</code></td><td>Без нього текст може з'явитися одним шматком наприкінці</td><td>Обов'язково для стрімінгу</td></tr>
+<tr><td><code>end=""</code></td><td>Без нього кожен шматочок буде з нового рядка</td><td>Обов'язково для стрімінгу</td></tr>
+<tr><td>Кількість пунктів у промпті</td><td>3 — лише головне; 7 — з'являться тролейбус і техніка</td><td>Підбирай під читача</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">текст з'являється поступово; у підсумку 3 пункти з цифрами (40 хв, 12 км, 14 ДТП…). Перевір цифри по оригіналу!</div></li>
 
 <li class="task" data-task="t6"><h4>Завдання 6 ⭐ (опційно). Підключи Claude</h4>
 <p>Якщо маєш API-ключ: <code>pip install anthropic</code>, зміни в <code>.env</code> <code>LLM_PROVIDER=claude</code>, додай ключ і запусти завдання 5 знову. Порівняй якість і швидкість з локальною моделлю. Не забудь повернути <code>LLM_PROVIDER=ollama</code>, якщо хочеш працювати безкоштовно.</p>
 <div class="done-criteria">у журналі порівняння: якість / швидкість / вартість.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Стенд для параметрів</h4>
+<p>Подивись на параметри в дії: той самий запит за всіма п'ятьма зведеннями, щоразу з однією зміною. Працює з локальною Ollama.</p>
+<pre data-file="playground/06_bench.py"><code>"""Як параметри генерації впливають на швидкість, довжину і правильність відповіді."""
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+import ollama
+
+from analyst import config
+
+files = sorted(pathlib.Path("data/reports/2026-12-09").glob("*.txt"))
+text = "\n\n".join(p.read_text(encoding="utf-8") for p in files)
+PROMPT = (f"{text}\n\nДай відповідь одним реченням на кожне питання:\n"
+          "1) яка ціна бензину А-95? 2) скільки випадків ГРВІ? 3) де пункти обігріву?")
+
+BASE = {"temperature": 0, "num_ctx": 8192, "seed": 42}
+VARIANTS = {
+    "базовий":        {},
+    "num_predict=30": {"num_predict": 30},
+    "num_ctx=512":    {"num_ctx": 512},
+}
+
+for name, extra in VARIANTS.items():
+    r = ollama.chat(model=config.CHAT_MODEL, messages=[{"role": "user", "content": PROMPT}],
+                    options={**BASE, **extra})
+    speed = r["eval_count"] / (r["eval_duration"] / 1e9)
+    print(f"\n=== {name}: запит {r['prompt_eval_count']} ток., відповідь {r['eval_count']} ток., "
+          f"{speed:.0f} ток/с, зупинка: {r['done_reason']}")
+    print(r["message"]["content"].strip())</code></pre>
+<pre><code>python playground/06_bench.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">=== базовий: запит 1620 ток., відповідь 84 ток., 18 ток/с, зупинка: stop
+1) Ціна бензину А-95 — 57,20 грн/л. 2) 390 випадків ГРВІ. 3) Школа №2 і будинок культури.
+
+=== num_predict=30: запит 1620 ток., відповідь 30 ток., 18 ток/с, зупинка: length
+1) Ціна бензину А-95 — 57,20 грн/л. 2) За тиждень зареєст
+
+=== num_ctx=512: запит 511 ток., відповідь 71 ток., 21 ток/с, зупинка: stop
+1) Ціна бензину в тексті не вказана. 2) Немає даних. 3) Школа №2 і будинок культури.</pre>
+<p>Як читати:</p>
+<ul>
+<li><strong>зупинка: length</strong> — спрацював ліміт, відповідь неповна; <strong>stop</strong> — модель закінчила сама;</li>
+<li><strong>запит 511 ток.</strong> замість ~1600 — більша частина зведень просто не дійшла до моделі. Помилки в консолі немає, є лише неправильна відповідь. Це найпідступніша проблема локальних моделей.</li>
+</ul>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>Менше / не задано</th><th>Більше / задано</th><th>Порада</th></tr>
+<tr><td><code>num_predict</code></td><td>Обрив посеред речення або зламаний JSON</td><td>−1 — без ліміту</td><td>Став ліміт, лише якщо модель «розбалакується»; перевіряй <code>done_reason</code></td></tr>
+<tr><td><code>num_ctx</code></td><td>Частина тексту мовчки зникає</td><td>Більше пам'яті, повільніше</td><td>З запасом: токени запиту + 1000</td></tr>
+<tr><td><code>seed</code></td><td>Не задано — при temperature &gt; 0 відповіді щоразу інші</td><td>Фіксоване число — відповіді відтворювані</td><td>Задавай, коли порівнюєш варіанти</td></tr>
+</table></div>
+</details>
+<div class="done-criteria">ти бачиш обірвану відповідь (<code>length</code>) і погану відповідь через малий <code>num_ctx</code> та можеш відрізнити одну проблему від іншої.</div></li>
 </ul></div>
 <p>Не забудь: <code>pip freeze > requirements.txt</code> і <code>git commit</code>.</p>
 

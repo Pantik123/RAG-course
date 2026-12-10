@@ -180,6 +180,23 @@ with tab_data:
             total = index.run(date=day.isoformat())
         st.success(f"Готово! У базі {total} чанків. Онови сторінку (F5), щоб побачити нову дату.")</code></pre>
 <pre><code>streamlit run app/ui.py</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out">  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.0.15:8501</pre>
+<p><strong>Network URL</strong> означає, що застосунок видно всім у твоїй мережі, а пароля в ньому немає. Для роботи лише на своєму комп'ютері запускай з <code>--server.address localhost</code>.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>--server.address</code></td><td><code>localhost</code> — лише твій комп'ютер; <code>0.0.0.0</code> — уся мережа</td><td><code>localhost</code>, поки немає автентифікації</td></tr>
+<tr><td><code>--server.port</code></td><td>Порт, типово 8501</td><td>Зміни, якщо «Port is already in use»</td></tr>
+<tr><td><code>layout="wide"</code></td><td>Уся ширина екрана; без нього — вузька колонка</td><td><code>wide</code> для таблиць</td></tr>
+<tr><td><code>key=</code> у віджетах</td><td>Розрізняє однакові віджети. Без нього два однакові списки дадуть помилку <code>DuplicateElementId</code></td><td>Додавай до повторюваних</td></tr>
+<tr><td><code>st.session_state</code></td><td>Зберігає результат між натисканнями</td><td>Без нього відповідь зникне після будь-якого кліку</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">у браузері відкривається застосунок з 5 вкладками; кожна працює на навчальних даних.</div></li>
 
 <li class="task" data-task="t2"><h4>Завдання 2. REST API app/api.py</h4>
@@ -258,6 +275,26 @@ def changes(old: str, new: str):
 def reindex(date: str | None = None):
     return {"chunks": index.run(date=_check(date) if date else None)}</code></pre>
 <pre><code>python -m uvicorn app.api:app --reload</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">GET /dates → 200
+{"dates": ["2026-12-02", "2026-12-09"]}
+
+GET /conclusion/2026-01-01 → 404
+{"detail": "Немає зведень за 2026-01-01"}
+
+POST /ask  {"date": "2026-12-09"}  → 422     (забули question)
+{"detail": [{"type": "missing", "loc": ["body", "question"], "msg": "Field required", ...}]}</pre>
+<p>Коди: <strong>200</strong> — добре, <strong>404</strong> — немає даних (наша перевірка <code>_check</code>), <strong>422</strong> — неправильний запит (перевірка Pydantic), <strong>500</strong> — помилка в коді або вимкнена Ollama: дивись термінал.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>--reload</code></td><td>Перезапуск після кожної зміни коду</td><td>Лише під час розробки</td></tr>
+<tr><td><code>--host</code></td><td><code>127.0.0.1</code> (типово) — лише локально; <code>0.0.0.0</code> — доступно в мережі</td><td>Не відкривай без автентифікації</td></tr>
+<tr><td><code>--port</code></td><td>Типово 8000</td><td>Зміни, якщо порт зайнятий</td></tr>
+<tr><td><code>hybrid</code> у запиті</td><td>Тип пошуку; типово <code>true</code></td><td><code>false</code> — для порівняння</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">на <code>http://localhost:8000/docs</code> видно всі методи; через «Try it out» метод <code>/changes?old=2026-12-02&amp;new=2026-12-09</code> повертає довідку про зміни.</div></li>
 
 <li class="task" data-task="t3"><h4>Завдання 3. Щоденний цикл analyst/daily.py</h4>
@@ -301,6 +338,27 @@ if __name__ == "__main__":
 <pre><code>Program:   C:\шлях\до\situation-analyst\.venv\Scripts\python.exe
 Arguments: -m analyst.daily
 Start in:  C:\шлях\до\situation-analyst</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">=== Щоденний цикл за 2026-12-09 ===
+1/3 Індексація ...
+Документів: 5, чанків: 6
+  проіндексовано 6/6
+2/3 Довідка про обстановку ...
+  тези: economy.txt ...
+  ...
+   💾 storage\briefs\brief_2026-12-09.md
+3/3 Зміни з 2026-12-02 ...
+   📊 {'worsened': 6, 'improved': 4, 'changed': 5, 'new': 6, 'resolved': 0, 'unchanged': 0}
+   💾 storage\briefs\changes_2026-12-02_2026-12-09.md</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>day</code></td><td>Без нього — остання дата на диску, а не сьогоднішня! Немає нових зведень — оброблятиметься стара дата</td><td>У журналі звіряй дату першого рядка</td></tr>
+<tr><td><code>timedelta(days=7)</code></td><td>З чим порівнюємо: 1 — з учора, 7 — з минулим тижнем</td><td>7 згладжує різницю між буднями й вихідними</td></tr>
+<tr><td><em>Start in</em> у Планувальнику</td><td>Робоча папка. Без неї програма не знайде <code>.env</code> і <code>data/</code></td><td>Найчастіша причина «вручну працює, за розкладом — ні»</td></tr>
+</table></div>
+</details>
 <div class="done-criteria">у <code>storage/briefs/</code> з'явилися свіжі довідка і аналіз змін у .md та .docx.</div></li>
 
 <li class="task" data-task="t4"><h4>Завдання 4. Журнал запитів (аудит)</h4>
@@ -313,11 +371,71 @@ log = logging.getLogger("audit")
 # у кінці answer():
 log.info("Q=%r filters=%s sources=%s A=%r", question, filters,
          [h["meta"]["id"] for h in hits], text[:200])</code></pre></details>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">2026-12-09 09:14:02,118 Q='Чи працює міст?' filters={'date': '2026-12-09'} sources=['2026-12-09/transport.txt#0', '2026-12-09/health.txt#0'] A='Ні. Міст закрито з 7 грудня…'</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>level</code></td><td><code>INFO</code> — усі запити; <code>WARNING</code> — лише проблеми</td><td><code>INFO</code> для аудиту</td></tr>
+<tr><td><code>text[:200]</code></td><td>Скільки відповіді зберігати: більше — зручніше розбирати помилки, але більше чутливих даних у файлі</td><td>200</td></tr>
+<tr><td><code>%r</code> замість <code>%s</code></td><td>Переноси рядків лишаються в одному рядку журналу</td><td><code>%r</code> для тексту від користувача</td></tr>
+</table></div>
+<p>Журнал містить питання користувачів, тобто теж є чутливими даними. Він лежить у <code>storage/</code>, а ця папка вже в <code>.gitignore</code>.</p>
+</details>
 <div class="done-criteria">після кількох питань в інтерфейсі файл <code>audit.log</code> містить записи.</div></li>
 
 <li class="task" data-task="t5"><h4>Завдання 5. Демонстрація</h4>
 <p>Покажи застосунок колезі (або людині, яка не знає ШІ). Попроси її поставити 5 власних питань і сформувати довідку про зміни. Запиши: що їй сподобалось, що незрозуміло, які помилки вона помітила.</p>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">Що                                       | Тип          | Дія
+«Не зрозуміла, що означає ✔️ Зникло»      | незрозуміло  | перейменувати на «Не згадується»
+Спитала «а вчора?» — відповідь за 02.12   | помилка      | підключити self-query (модуль 12)
+Сподобалося: видно, звідки цифра          | плюс         | не чіпати
+Чекала 2 хвилини і вирішила, що зависло   | незручність  | показувати етапи в st.status</pre>
+</details>
 <div class="done-criteria">у журналі — 3+ пункти зворотного зв'язку і план покращень.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Перевірка стану системи /health</h4>
+<p>Одним запитом дізнайся, чи система готова і чи всі дати проіндексовано. Додай у кінець <code>app/api.py</code>:</p>
+<pre data-file="app/api.py (додати в кінець)"><code>@app.get("/health")
+def health():
+    """Чи готова система до роботи: база, дати, налаштування."""
+    from analyst import config
+    from analyst.store import get_collection, indexed_dates
+
+    in_db = indexed_dates()
+    not_indexed = sorted(set(list_dates()) - set(in_db))
+    return {
+        "status": "ok" if in_db and not not_indexed else "degraded",
+        "provider": config.LLM_PROVIDER,
+        "chat_model": config.CHAT_MODEL if config.LLM_PROVIDER == "ollama" else config.CLAUDE_MODEL,
+        "chunks": get_collection().count(),
+        "dates": in_db,
+        "not_indexed": not_indexed,
+    }</code></pre>
+<pre><code>curl.exe http://localhost:8000/health</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out">{
+  "status": "ok",
+  "provider": "ollama",
+  "chat_model": "qwen2.5:7b",
+  "chunks": 12,
+  "dates": ["2026-12-02", "2026-12-09"],
+  "not_indexed": []
+}</pre>
+<p>У браузері відкрий просто <code>http://localhost:8000/health</code>.</p>
+</details>
+<details class="params-box"><summary>🎛️ Поля відповіді</summary>
+<div class="params-wrap"><table>
+<tr><th>Поле</th><th>Що означає</th><th>Що робити</th></tr>
+<tr><td><code>status</code></td><td><code>degraded</code> — база порожня або є непроіндексовані дати</td><td>Запусти <code>python -m analyst.index</code></td></tr>
+<tr><td><code>chunks</code></td><td>0 — база порожня; раптово менше, ніж учора, — щось видалено</td><td>Порівнюй щодня</td></tr>
+<tr><td><code>provider</code></td><td><code>claude</code> там, де очікуєш <code>ollama</code>, — дані йдуть у хмару!</td><td>Перевір <code>.env</code></td></tr>
+</table></div>
+<p>Сама модель тут не перевіряється: <code>status: ok</code> не гарантує, що Ollama запущена. Для цього є <code>playground/04_check.py</code>.</p>
+</details>
+<div class="done-criteria">метод повертає <code>ok</code>; після створення нової папки з датою без індексації — <code>degraded</code> з цією датою в <code>not_indexed</code>.</div></li>
 </ul></div>
 
 <h2>Тест</h2>
