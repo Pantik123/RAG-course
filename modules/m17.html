@@ -65,6 +65,18 @@ CMD ["streamlit", "run", "app/ui.py", "--server.address=0.0.0.0"]</code></pre>
 <p>і <code>docker-compose.yml</code> з двома сервісами: <code>ollama</code> (образ <code>ollama/ollama</code>, з томом для моделей) та твій застосунок. Бібліотека <code>ollama</code> читає змінну <code>OLLAMA_HOST</code>, тож код змінювати не потрібно.</p>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>REST API</strong> — <a href="https://www.geeksforgeeks.org/node-js/rest-api-introduction/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Що таке запит, метод, ресурс</small></li>
+<li><strong>Коди відповідей HTTP</strong> — <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">developer.mozilla.org</a><small>Чим 401 відрізняється від 403, а 404 від 500</small></li>
+<li><strong>FastAPI</strong> — <a href="https://fastapi.tiangolo.com/uk/tutorial/" target="_blank" rel="noopener">fastapi.tiangolo.com</a> <span class="lang">укр</span><small>Офіційний підручник</small></li>
+<li><strong>Стан у Streamlit</strong> — <a href="https://docs.streamlit.io/develop/concepts/architecture/session-state" target="_blank" rel="noopener">docs.streamlit.io</a><small>Чому змінні зникають після натискання кнопки</small></li>
+<li><strong>Docker</strong> — <a href="https://docs.docker.com/learn/" target="_blank" rel="noopener">docs.docker.com</a><small>Коли захочеш запускати програму на іншому комп'ютері</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <p>Встанови: <code>pip install streamlit fastapi uvicorn</code>, потім <code>pip freeze > requirements.txt</code>.</p>
 <div class="practice"><ul>
@@ -179,6 +191,18 @@ with tab_data:
         with st.spinner("Індексую..."):
             total = index.run(date=day.isoformat())
         st.success(f"Готово! У базі {total} чанків. Онови сторінку (F5), щоб побачити нову дату.")</code></pre>
+<details class="code-box" id="code-app-ui-py"><summary>🧩 Розбір коду: Веб-інтерфейс</summary>
+<p><strong>Як виконується:</strong> Streamlit виконує весь файл зверху вниз після кожної дії. Тому важкі виклики стоять під кнопками, а результати лежать у <code>session_state</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>st.set_page_config()</code>, <code>st.tabs()</code></td><td>Вигляд сторінки та п'ять вкладок</td><td><code>layout="wide"</code> — на всю ширину</td></tr>
+<tr><td>Вкладка «Питання»</td><td>Викликає <code>rag.answer()</code> з гібридним пошуком і показує джерела</td><td><code>scope</code> — уся база або одна дата</td></tr>
+<tr><td>Вкладка «Факти»</td><td><code>extract.get_snapshot()</code> і <code>conclude()</code></td><td><code>refresh</code> — витягти заново</td></tr>
+<tr><td>Вкладка «Довідка»</td><td><code>briefing.make_brief()</code> і кнопка завантаження Word</td><td>—</td></tr>
+<tr><td>Вкладка «Зміни»</td><td><code>compare.changes_report()</code>, лічильники й таблиця</td><td><code>old</code>, <code>new</code> — дати порівняння</td></tr>
+<tr><td>Вкладка «Дані»</td><td>Зберігає файли в папку з датою й запускає <code>index.run()</code></td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>streamlit run app/ui.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">  You can now view your Streamlit app in your browser.
@@ -274,6 +298,17 @@ def changes(old: str, new: str):
 @app.post("/reindex")
 def reindex(date: str | None = None):
     return {"chunks": index.run(date=_check(date) if date else None)}</code></pre>
+<details class="code-box" id="code-app-api-py"><summary>🧩 Розбір коду: REST API</summary>
+<p><strong>Як виконується:</strong> HTTP-запит → перевірка даних (Pydantic і <code>_check()</code>) → функція з <code>analyst</code> → JSON.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>AskRequest</code></td><td>Опис тіла запиту; неправильні дані відхиляються з кодом 422</td><td><code>hybrid</code> — вид пошуку</td></tr>
+<tr><td><code>_check()</code></td><td>Повертає дату або помилку 404, якщо зведень немає</td><td>—</td></tr>
+<tr><td><code>@app.get()</code>, <code>@app.post()</code></td><td>Зв'язують адресу з функцією. GET читає, POST надсилає дані або змінює стан</td><td><code>{date}</code> в адресі стає параметром функції</td></tr>
+<tr><td><code>/ask</code>, <code>/facts</code>, <code>/brief</code>, <code>/changes</code></td><td>Ті самі дії, що й вкладки інтерфейсу</td><td>—</td></tr>
+<tr><td><code>/reindex</code></td><td>Запускає індексацію</td><td>Без <code>date</code> обробляє всі дати</td></tr>
+</table></div>
+</details>
 <pre><code>python -m uvicorn app.api:app --reload</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">GET /dates → 200
@@ -334,6 +369,15 @@ if __name__ == "__main__":
     parser.add_argument("day", nargs="?", help="РРРР-ММ-ДД (за замовчуванням — остання дата)")
     args = parser.parse_args()
     run(args.day or list_dates()[-1])</code></pre>
+<details class="code-box" id="code-analyst-daily-py"><summary>🧩 Розбір коду: Щоденний цикл</summary>
+<p><strong>Як виконується:</strong> <code>index.run()</code> → <code>make_brief()</code> → <code>changes_report()</code> з датою тиждень тому. Усе зберігається в <code>storage/briefs</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>run()</code></td><td>Виконує три етапи один за одним</td><td><code>day</code> — дата; без неї береться остання з папки <code>data/reports</code></td></tr>
+<tr><td><code>timedelta(days=7)</code></td><td>Рахує дату тиждень тому</td><td>Зміни 7, щоб порівнювати з іншим днем</td></tr>
+<tr><td>Перевірка <code>list_dates()</code></td><td>Якщо зведень за ту дату немає, порівняння пропускається, а довідка лишається</td><td>—</td></tr>
+</table></div>
+</details>
 <p>Запусти: <code>python -m analyst.daily</code>. Щоб запускати щоранку, створи завдання у Планувальнику завдань Windows (Task Scheduler → Create Basic Task → щодня о 07:00 → Start a program):</p>
 <pre><code>Program:   C:\шлях\до\situation-analyst\.venv\Scripts\python.exe
 Arguments: -m analyst.daily
@@ -409,11 +453,20 @@ def health():
     return {
         "status": "ok" if in_db and not not_indexed else "degraded",
         "provider": config.LLM_PROVIDER,
-        "chat_model": config.CHAT_MODEL if config.LLM_PROVIDER == "ollama" else config.CLAUDE_MODEL,
+        "chat_model": getattr(config, f"{config.LLM_PROVIDER.upper()}_MODEL", config.CHAT_MODEL),
         "chunks": get_collection().count(),
         "dates": in_db,
         "not_indexed": not_indexed,
     }</code></pre>
+<details class="code-box" id="code-app-api-py-2"><summary>🧩 Розбір коду: Перевірка стану</summary>
+<p><strong>Як виконується:</strong> Порівнює дати на диску й у базі та показує, яку модель налаштовано. До самої моделі не звертається.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>indexed_dates()</code></td><td>Які дати є в базі</td><td>—</td></tr>
+<tr><td><code>not_indexed</code></td><td>Різниця між диском і базою; якщо не порожня, <code>status</code> буде <code>degraded</code></td><td>—</td></tr>
+<tr><td><code>getattr()</code></td><td>Знаходить назву моделі поточного постачальника: <code>CLAUDE_MODEL</code>, <code>OPENAI_MODEL</code> або <code>CHAT_MODEL</code> для Ollama</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>curl.exe http://localhost:8000/health</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out">{

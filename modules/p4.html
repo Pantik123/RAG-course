@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проєкт 1 · Крок 4 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="p4" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Перетворити розмову на подію: категорія, місце, суть, цитата|Реалізувати два способи, правила і LLM, з однаковим результатом|Зводити різні назви місця до однієї за довідником|Виміряти якість на еталоні й обрати спосіб за числами, а не за враженням"></header>
+<div id="toc"></div>
+
+<p>Статистика каже, <em>скільки</em> було розмов. Тепер навчимо програму розуміти, <em>про що</em> вони. Кожен сеанс стане подією, яку можна рахувати, порівнювати й шукати.</p>
+
+<h2>1. Подія</h2>
+<table>
+<tr><th>Поле</th><th>Приклад</th><th>Навіщо</th></tr>
+<tr><td>category</td><td>завада</td><td>Рахувати й порівнювати</td></tr>
+<tr><td>place</td><td>Вербівка</td><td>Зведення за місцями</td></tr>
+<tr><td>summary</td><td>Сильна завада на всій смузі</td><td>Швидко прочитати</td></tr>
+<tr><td>quote</td><td>«гудить на всю смугу»</td><td>Перевірити, що модель не вигадала</td></tr>
+<tr><td>status</td><td>нове / триває / вирішено / невідомо</td><td>Не плутати «зникло» і «вирішено»</td></tr>
+</table>
+<p>Спрощення першої версії: одна головна подія на сеанс. Якщо у твоїх розмовах зазвичай кілька тем, це перше, що варто розширити.</p>
+
+<h2>2. Два способи</h2>
+<table>
+<tr><th></th><th>Правила (<code>rules</code>)</th><th>Модель (<code>llm</code>)</th></tr>
+<tr><td>Як працює</td><td>Шукає основи слів з профілю</td><td>Читає розмову і заповнює схему</td></tr>
+<tr><td>Швидкість</td><td>72 тисячі сеансів приблизно за 6 секунд</td><td>Секунди на кілька сеансів</td></tr>
+<tr><td>Ціна</td><td>0</td><td>Час відеокарти або гроші за API</td></tr>
+<tr><td>Незнайомі слова</td><td>Не бачить</td><td>Часто розуміє з контексту</td></tr>
+<tr><td>Помилки</td><td>Передбачувані, легко виправити</td><td>Інколи вигадує, причину знайти важко</td></tr>
+</table>
+<p>Починай із правил, навіть якщо впевнений у LLM. Вони дають <strong>базову лінію</strong>: якщо дорога модель не краща за список слів, вона не потрібна.</p>
+
+<h2>3. Довідник місць</h2>
+<p>«У Вербівці», «з Вербівки», «в Вєрбовкє» — одне місце. Якщо записати як чути, у статистиці з'являться три. Тому назву, яку повернула модель, код зводить до канонічної за довідником профілю. Якщо запис уже мав окреме поле «місце», довіряємо йому більше, ніж здогаду.</p>
+
+<h2>4. Як не дати моделі вигадувати</h2>
+<ul>
+<li><strong>Закритий перелік категорій</strong> (<code>Literal</code> у схемі): модель фізично не може придумати нову.</li>
+<li><strong>Номери сеансів теж у схемі</strong>: у порції 4 розмови, і відповідь має назвати, до якої належить подія.</li>
+<li><strong>Дослівна цитата</strong>, яку перевіряє <code>quote_ok()</code> з модуля 13. Не збіглася — подія отримує позначку.</li>
+<li><strong>Текст розмов у тегах</strong>: вказівки всередині запису — це дані, а не команди (модуль 7).</li>
+</ul>
+
+<div class="warn"><span class="label">⚠️ 100% на еталоні — не 100% у житті</span>Навчальні дані створив генератор, а правила писали, знаючи ці фрази. Тому правила тут виглядають краще, ніж будуть на живих записах. Справжню якість покаже лише розмітка <em>твоїх</em> даних, яких ти не бачив, коли писав правила.</div>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Матриця помилок</strong> — <a href="https://www.geeksforgeeks.org/machine-learning/confusion-matrix-machine-learning/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Точність, повнота, F1 на прикладі</small></li>
+<li><strong>Перенавчання</strong> — <a href="https://www.geeksforgeeks.org/machine-learning/underfitting-and-overfitting-in-machine-learning/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Чому не можна підганяти правила під перевірочні дані</small></li>
+<li><strong>Класифікація тексту</strong> — <a href="https://huggingface.co/tasks/text-classification" target="_blank" rel="noopener">Hugging Face</a><small>Завдання, моделі, дані</small></li>
+<li><strong>Класифікація без прикладів</strong> — <a href="https://huggingface.co/tasks/zero-shot-classification" target="_blank" rel="noopener">Hugging Face</a><small>Саме це робить LLM у цьому кроці</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Модуль events.py</h4>
+<pre data-file="journal/events.py"><code>"""Що сталося: сеанс → подія (категорія, місце, суть, цитата). Два способи на вибір.
+
+    python -m journal.events --profile ham --method rules   # ключові слова, миттєво
+    python -m journal.events --profile ham --method llm     # модель з .env (Ollama, OpenAI, Claude)
+"""
+import argparse
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field, create_model
+
+from analyst.checks import quote_ok
+from analyst.extract import _ask_model as ask_model
+from journal.db import connect
+from journal.profiles import Profile, get_profile
+
+UNKNOWN = "невідомо"
+OTHER = "інше"
+BATCH = 4            # скільки сеансів в одному запиті до моделі
+
+PROMPT = """Нижче — {title}: розмови в тегах &lt;session&gt;. Мова — українська, суржик, сленг.
+Словник: {glossary}
+
+Для КОЖНОЇ розмови поверни одну головну подію:
+- session — номер із тегу;
+- category — одна з: {categories};
+- place — місце, про яке йдеться. Відомі місця: {places}. Якщо місце не назване — "{unknown}";
+- summary — суть одним реченням, літературною українською;
+- quote — ДОСЛІВНА цитата з розмови, без виправлень;
+- status — нове, триває, вирішено або невідомо.
+Не додумуй того, чого в розмові немає.
+
+{sessions}"""
+
+
+def find_place(text: str, profile: Profile) -&gt; str:
+    """Канонічна назва місця за довідником профілю."""
+    low = text.lower().replace("’", "'")
+    for name, patterns in profile.places.items():
+        if any(re.search(rf"\b{p}", low) for p in patterns):
+            return name
+    return UNKNOWN
+
+
+def rule_event(text: str, profile: Profile) -&gt; dict:
+    """Обирає категорію, у якої найбільше збігів ключових слів."""
+    low = text.lower().replace("’", "'")
+    score = {c: sum(w in low for w in words) for c, words in profile.categories.items()}
+    category = max(score, key=score.get)
+    quote = text.split("\n")[0].split(": ", 1)[-1]
+    return {"category": category if score[category] else OTHER, "place": find_place(text, profile),
+            "summary": quote, "quote": quote, "status": UNKNOWN, "verified": 1}
+
+
+def batch_model(profile: Profile, ids: list[str]) -&gt; type[BaseModel]:
+    """Схема відповіді: модель може обрати лише наші категорії й наші номери сеансів."""
+    event = create_model(
+        "Event",
+        session=(Literal[tuple(ids)], ...),
+        category=(Literal[(*profile.categories, OTHER)], ...),
+        place=(str, Field(description="назва зі списку відомих місць або невідомо")),
+        summary=(str, ...),
+        quote=(str, Field(description="дослівна цитата")),
+        status=(Literal["нове", "триває", "вирішено", "невідомо"], ...),
+    )
+    return create_model("EventList", events=(list[event], ...))
+
+
+def llm_events(batch: list, profile: Profile) -&gt; dict[int, dict]:
+    """Порція сеансів → {id сеансу: подія}."""
+    ids = {f"s{i}": s for i, s in enumerate(batch, 1)}
+    prompt = PROMPT.format(
+        title=profile.title, glossary=profile.glossary, categories=", ".join([*profile.categories, OTHER]),
+        places=", ".join(profile.places), unknown=UNKNOWN,
+        sessions="\n\n".join(f'&lt;session id="{i}"&gt;\n{s["text"]}\n&lt;/session&gt;' for i, s in ids.items()))
+    result = {}
+    for e in ask_model(prompt, batch_model(profile, list(ids))).events:
+        s = ids[e.session]
+        place = find_place(e.place, profile)
+        if place == UNKNOWN:                       # модель не впізнала — питаємо довідник
+            place = find_place(s["text"], profile)
+        result.setdefault(s["id"], {
+            "category": e.category, "place": place, "summary": e.summary, "quote": e.quote,
+            "status": e.status, "verified": int(quote_ok(e.quote, s["text"]))})
+    return result
+
+
+def analyze(profile: Profile, method: str = "rules", con=None, refresh: bool = False) -&gt; int:
+    """Аналізує лише нові або змінені сеанси. Повертає, скільки їх було."""
+    con = con or connect()
+    if refresh:
+        with con:
+            con.execute("""DELETE FROM processed WHERE method = ?
+                           AND session_id IN (SELECT id FROM sessions WHERE profile = ?)""",
+                        (method, profile.key))
+    todo = con.execute("""
+        SELECT s.*, (SELECT MAX(place) FROM records r WHERE r.session_id = s.id) AS given_place
+        FROM sessions s LEFT JOIN processed p
+             ON p.session_id = s.id AND p.method = ? AND p.text_hash = s.text_hash
+        WHERE s.profile = ? AND p.session_id IS NULL ORDER BY s.start""", (method, profile.key)).fetchall()
+    size = BATCH if method == "llm" else 100
+    for i in range(0, len(todo), size):
+        batch = todo[i:i + size]
+        found = (llm_events(batch, profile) if method == "llm"
+                 else {s["id"]: rule_event(s["text"], profile) for s in batch})
+        with con:                                  # зберігаємо кожну порцію: збій не зіпсує зробленого
+            for s in batch:
+                con.execute("DELETE FROM events WHERE session_id = ? AND method = ?", (s["id"], method))
+                if s["id"] not in found:
+                    print(f"  ⚠️ модель пропустила сеанс {s['id']} — повторимо наступного запуску")
+                    continue
+                e = found[s["id"]]
+                if s["given_place"]:               # окреме поле «місце» надійніше за здогад
+                    e["place"] = s["given_place"]
+                con.execute("""INSERT INTO events (session_id, profile, method, category, place, summary,
+                                                   quote, status, verified) VALUES (?,?,?,?,?,?,?,?,?)""",
+                            (s["id"], profile.key, method, e["category"], e["place"], e["summary"],
+                             e["quote"], e["status"], e["verified"]))
+                con.execute("INSERT OR REPLACE INTO processed VALUES (?,?,?)",
+                            (s["id"], method, s["text_hash"]))
+        if method == "llm":
+            print(f"  оброблено {min(i + size, len(todo))}/{len(todo)}")
+    return len(todo)
+
+
+def get_events(con, profile: Profile, start: str, end: str, method: str,
+               place: str | None = None) -&gt; list[dict]:
+    rows = con.execute("""
+        SELECT e.*, s.start, s.channel FROM events e JOIN sessions s ON s.id = e.session_id
+        WHERE e.profile = ? AND e.method = ? AND s.start BETWEEN ? AND ? AND (? IS NULL OR e.place = ?)
+        ORDER BY s.start""", (profile.key, method, start, end + " 23:59:59", place, place))
+    return [dict(r) for r in rows]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    parser.add_argument("--refresh", action="store_true", help="проаналізувати все заново")
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    print(f"Проаналізовано сеансів: {analyze(profile, args.method, con, args.refresh)}")
+    for e in get_events(con, profile, "0000", "9999", args.method)[:5]:
+        print(f"{'✓' if e['verified'] else '?'} {e['start'][5:16]} | {e['category']} | {e['place']} | {e['summary']}")</code></pre>
+<details class="code-box" id="code-journal-events-py"><summary>🧩 Розбір коду: Розмова → подія</summary>
+<p><strong>Як виконується:</strong> <code>analyze()</code>: вибрати нові або змінені розмови → <code>rule_event()</code> чи <code>llm_events()</code> → зберегти подію і позначку «оброблено».</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>find_place()</code></td><td>Шукає місце за довідником профілю</td><td><code>\b</code> у шаблоні означає початок слова</td></tr>
+<tr><td><code>rule_event()</code></td><td>Категорія, чиїх слів знайшлося найбільше; нічого не знайшлося — «інше»</td><td>—</td></tr>
+<tr><td><code>batch_model()</code></td><td>Будує схему відповіді під конкретну порцію</td><td><code>ids</code> — номери розмов; <code>categories</code> — дозволені категорії</td></tr>
+<tr><td><code>llm_events()</code></td><td>Питає модель про порцію, виправляє місце, перевіряє цитату</td><td><code>BATCH</code> — скільки розмов в одному запиті</td></tr>
+<tr><td><code>analyze()</code></td><td>Керує процесом і зберігає кожну порцію окремо, тому збій не знищить зробленого</td><td><code>method</code> — <code>rules</code> або <code>llm</code>; <code>refresh</code> — усе заново</td></tr>
+<tr><td><code>get_events()</code></td><td>Читає події за період; цим користуються зведення та питання</td><td><code>place</code> — лише одне місце</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.events --profile ham
+python -m journal.events --profile rescue
+python -m journal.events --profile city</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: city <span class="src real">✔ реальний запуск</span></summary>
+
+<p><code>python -m journal.events --profile city</code></p>
+<pre class="out wide">Проаналізовано сеансів: 93
+✓ 11-23 13:32 | відходи | Заводський | На Заводськом сміття не вивозять тиждень.
+✓ 11-23 13:34 | вода | Садова | По Садовій з крана ледве капає, тиску нема.
+✓ 11-23 14:22 | дороги | Садова | На Садовой велика яма, вже два колеса пробили.
+✓ 11-23 14:44 | дороги | Вербівка | В Вєрбовкє після ремонту кинули гравій і поїхали.
+✓ 11-23 15:11 | тепло | Лісовий | В мікрорайоні Лісовий холодні батареї, дітям холодно.</pre>
+</details>
+<div class="done-criteria">повторний запуск пише «Проаналізовано сеансів: 0», бо нових немає.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Виміряй якість правил</h4>
+<p>У файлах <code>*_truth.csv</code> для кожного сеансу записано правильну категорію й місце.</p>
+<pre data-file="journal/check.py"><code>"""Перевірка якості на даних з відомими відповідями.
+
+    python -m journal.check --profile ham --method rules
+"""
+import argparse
+import csv
+from pathlib import Path
+
+from journal.db import connect
+from journal.profiles import get_profile
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    with Path(f"data/journal/{profile.key}_truth.csv").open(encoding="utf-8-sig", newline="") as f:
+        truth = list(csv.DictReader(f, delimiter=";"))
+
+    ok = {"сеанс знайдено": 0, "категорія": 0, "місце": 0, "цитата справжня": 0}
+    mistakes = []
+    for t in truth:
+        row = con.execute("""SELECT s.text, e.category, e.place, e.verified FROM sessions s
+                             LEFT JOIN events e ON e.session_id = s.id AND e.method = ?
+                             WHERE s.profile = ? AND s.start = ? AND s.channel = ?""",
+                          (args.method, profile.key, t["початок"], t["канал"])).fetchone()
+        if row is None:
+            mistakes.append(f"немає сеансу {t['початок']} {t['канал']}")
+            continue
+        ok["сеанс знайдено"] += 1
+        ok["категорія"] += row["category"] == t["категорія"]
+        ok["місце"] += row["place"] == t["місце"]
+        ok["цитата справжня"] += row["verified"] or 0
+        if (row["category"], row["place"]) != (t["категорія"], t["місце"]):
+            mistakes.append(f"{t['категорія']} / {t['місце']} → {row['category']} / {row['place']}: "
+                            f"{row['text'][:80]!r}")
+    print(f"{profile.title} · спосіб {args.method} · еталонних сеансів {len(truth)}")
+    for name, n in ok.items():
+        print(f"  {name}: {n / len(truth):.0%}")
+    print(f"Помилок {len(mistakes)}, перші 5:")
+    for m in mistakes[:5]:
+        print("  ✗", m)</code></pre>
+<details class="code-box" id="code-journal-check-py"><summary>🧩 Розбір коду: Порівняння з еталоном</summary>
+<p><strong>Як виконується:</strong> Для кожного рядка еталону: знайти розмову за часом і каналом → порівняти категорію й місце → порахувати частки.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>truth</code></td><td>Правильні відповіді з файлу <code>*_truth.csv</code></td><td>—</td></tr>
+<tr><td><code>LEFT JOIN events</code></td><td>Розмова лишається у звіті, навіть якщо події для неї немає</td><td><code>--method</code> — чиї події перевіряти</td></tr>
+<tr><td><code>ok</code>, <code>mistakes</code></td><td>Лічильники збігів і список помилок</td><td>—</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.check --profile ham
+python -m journal.check --profile city</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.check --profile ham</code></p>
+<pre class="out wide">Аматорський радіожурнал · спосіб rules · еталонних сеансів 66
+  сеанс знайдено: 100%
+  категорія: 100%
+  місце: 88%
+  цитата справжня: 100%
+Помилок 8, перші 5:
+  ✗ техніка / Світлогірськ → техніка / невідомо: "UR5DEMA: Я в Светлогорську, КСВ гуляє, щось з фідером.\nUT1DEMB: Провір роз'єм, в"
+  ✗ зв'язок / Світлогірськ → зв'язок / невідомо: 'UR5DEMA: Всім на частоті, працюю в Светлогорську. Хто чує?\nUT1DEMB: Приймаю вас '
+  ✗ зв'язок / Світлогірськ → зв'язок / невідомо: 'UR5DEMA: Всім на частоті, працюю в Светлогорську. Хто чує?\nUT1DEMB: Приймаю вас '
+  ✗ зв'язок / Світлогірськ → зв'язок / невідомо: 'UR5DEMA: Всім на частоті, працюю в Светлогорську. Хто чує?\nUT1DEMB: Приймаю вас '
+  ✗ зв'язок / Світлогірськ → зв'язок / невідомо: 'UR5DEMA: Доброго ранку! Я в Светлогорську, вітаю колег.\nUT1DEMB: Вітаю, чую добр'</pre>
+<p><code>python -m journal.check --profile city</code></p>
+<pre class="out wide">Звернення громадян · спосіб rules · еталонних сеансів 93
+  сеанс знайдено: 100%
+  категорія: 87%
+  місце: 100%
+  цитата справжня: 100%
+Помилок 12, перші 5:
+  ✗ освітлення / Заводський → інше / Заводський: 'Заявник 110: На Заводському тьма, хоч око виколи, страшно ходити.'
+  ✗ освітлення / Заводський → інше / Заводський: 'Заявник 103: На Заводськом тьма, хоч око виколи, страшно ходити.'
+  ✗ ожеледиця / Садова → інше / Садова: 'Заявник 126: На Садовой каток, бабуся впала.'
+  ✗ ожеледиця / Садова → інше / Садова: 'Заявник 117: По Садовій каток, бабуся впала.'
+  ✗ освітлення / Заводський → інше / Заводський: 'Заявник 137: На Заводськом тьма, хоч око виколи, страшно ходити.'</pre>
+</details>
+<div class="done-criteria">ти можеш сказати, який саме тип помилок робить програма в кожній темі.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Виправ правила</h4>
+<p>Помилки показують, чого бракує: суржикової форми «Светлогорську» і слів «каток» та «тьма». Зміни в <code>journal/profiles.py</code> три рядки:</p>
+<pre><code>places={"Світлогірськ": ["світлогірськ", "светлогорс"],          # було "светлогорск"
+"ожеледиця": ["ожеледиц", "посипа", "слизько", "каток"],        # додано "каток"
+"освітлення": ["ліхтар", "освітленн", "тьма"],                  # додано "тьма"</code></pre>
+<p>Правила змінилися, а розмови — ні, тому програма не знає, що аналіз треба повторити. Скажи їй про це:</p>
+<pre><code>python -m journal.events --profile ham --refresh
+python -m journal.events --profile city --refresh
+python -m journal.check --profile ham
+python -m journal.check --profile city</code></pre>
+
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.check --profile ham</code></p>
+<pre class="out wide">Аматорський радіожурнал · спосіб rules · еталонних сеансів 66
+  сеанс знайдено: 100%
+  категорія: 100%
+  місце: 100%
+  цитата справжня: 100%
+Помилок 0, перші 5:</pre>
+<p><code>python -m journal.check --profile city</code></p>
+<pre class="out wide">Звернення громадян · спосіб rules · еталонних сеансів 93
+  сеанс знайдено: 100%
+  категорія: 100%
+  місце: 100%
+  цитата справжня: 100%
+Помилок 0, перші 5:</pre>
+</details>
+<div class="done-criteria">помилок менше, і ти можеш пояснити, чому це ще не доводить якості на нових даних.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Тепер модель: Ollama і OpenAI</h4>
+<p>Події від правил і від моделі зберігаються окремо, тож одне одного не затирає.</p>
+<pre><code>python -m journal.events --profile ham --method llm
+python -m journal.check --profile ham --method llm</code></pre>
+<p>А цей скрипт порівнює кілька варіантів на одній вибірці й рахує ціну. Він не чіпає базу:</p>
+<pre data-file="playground/p4_compare.py"><code>"""Одне завдання — різні моделі: якість, час, вартість.
+
+    python playground/p4_compare.py --profile ham --n 20 ollama openai:gpt-6.2-sol openai:gpt-6-luna
+"""
+import argparse
+import csv
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from analyst import config, llm
+from journal.db import connect
+from journal.events import BATCH, llm_events, rule_event
+from journal.profiles import get_profile
+
+# $ за 1 млн токенів (вхід, вихід) на 10.12.2026. Перевір: developers.openai.com/api/docs/pricing
+PRICES = {"gpt-6.2-astra": (8, 40), "gpt-6.2-sol": (2, 10), "gpt-6-luna": (0.10, 0.50)}
+
+parser = argparse.ArgumentParser()
+parser.add_argument("models", nargs="+", help="rules | ollama | ollama:модель | openai:модель")
+parser.add_argument("--profile", required=True)
+parser.add_argument("--n", type=int, default=20)
+args = parser.parse_args()
+
+profile, con = get_profile(args.profile), connect()
+with Path(f"data/journal/{profile.key}_truth.csv").open(encoding="utf-8-sig", newline="") as f:
+    truth = {(t["початок"], t["канал"]): t for t in csv.DictReader(f, delimiter=";")}
+rows = con.execute("SELECT * FROM sessions WHERE profile = ? ORDER BY start", (profile.key,)).fetchall()
+rows = [s for s in rows if (s["start"], s["channel"]) in truth]
+rows = rows[::max(1, len(rows) // args.n)][:args.n]           # рівномірно з усього періоду
+
+print(f"Сеансів: {len(rows)}\n{'модель':&lt;24}{'категорія':&gt;10}{'місце':&gt;8}{'цитата':&gt;8}{'с/сеанс':&gt;9}{'$/1000':&gt;9}")
+for spec in args.models:
+    provider, _, model = spec.partition(":")
+    if provider == "ollama":
+        config.CHAT_MODEL = model or config.CHAT_MODEL
+    elif provider == "openai":
+        config.OPENAI_MODEL = model or config.OPENAI_MODEL
+    config.LLM_PROVIDER = provider
+    llm.usage.clear()
+    start, found = time.time(), {}
+    for i in range(0, len(rows), BATCH):
+        batch = rows[i:i + BATCH]
+        found.update({s["id"]: rule_event(s["text"], profile) for s in batch} if provider == "rules"
+                     else llm_events(batch, profile))
+    seconds = (time.time() - start) / len(rows)
+
+    def share(key: str, name: str) -&gt; float:
+        return sum(found.get(s["id"], {}).get(key) == truth[s["start"], s["channel"]][name] for s in rows) / len(rows)
+
+    verified = sum(e["verified"] for e in found.values()) / len(rows)
+    cost = "0" if provider != "openai" else "?"
+    if provider == "openai" and config.OPENAI_MODEL in PRICES:
+        p_in, p_out = PRICES[config.OPENAI_MODEL]
+        cost = f"{sum(a * p_in + b * p_out for a, b in llm.usage) / 1e6 / len(rows) * 1000:.2f}"
+    print(f"{spec:&lt;24}{share('category', 'категорія'):&gt;10.0%}{share('place', 'місце'):&gt;8.0%}"
+          f"{verified:&gt;8.0%}{seconds:&gt;9.2f}{cost:&gt;9}")</code></pre>
+<details class="code-box" id="code-playground-p4_compare-py"><summary>🧩 Розбір коду: Правила проти моделей</summary>
+<p><strong>Як виконується:</strong> Вибирає рівномірну вибірку розмов і проганяє її кожним способом. У базу нічого не записує.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>rows[::…]</code></td><td>Бере розмови через рівні проміжки, щоб охопити весь період</td><td><code>--n</code> — розмір вибірки</td></tr>
+<tr><td><code>share()</code></td><td>Частка правильних відповідей для одного поля</td><td><code>key</code> — поле події; <code>name</code> — колонка еталону</td></tr>
+<tr><td><code>PRICES</code>, <code>llm.usage</code></td><td>Ціна на 1000 розмов за фактичними токенами</td><td>—</td></tr>
+</table></div>
+</details>
+<pre><code>python playground/p4_compare.py --profile ham --n 20 rules ollama openai:gpt-6-luna openai:gpt-6.2-sol</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: рядок rules <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python playground/p4_compare.py --profile ham --n 20 rules</code></p>
+<pre class="out wide">Сеансів: 20
+модель                   категорія   місце  цитата  с/сеанс   $/1000
+rules                         100%    100%    100%     0.00        0</pre>
+<p>Рядки моделей заповниш сам: їхній результат залежить від твого комп'ютера й версії моделі, тому вигадувати його тут було б нечесно.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>BATCH</code></td><td>Скільки розмов в одному запиті. Більше — дешевше й швидше, але модель частіше плутає або пропускає</td><td>4 для моделі 7B; 10–20 для хмарної</td></tr>
+<tr><td><code>glossary</code></td><td>Розуміння сленгу</td><td>Додавай слово, коли бачиш помилку через нього</td></tr>
+<tr><td><code>--refresh</code></td><td>Аналізує все заново</td><td>Після зміни правил, промпта або моделі</td></tr>
+<tr><td><code>--n</code></td><td>Розмір вибірки для порівняння</td><td>20 для проби, 60 і більше для рішення</td></tr>
+</table></div></details>
+<div class="done-criteria">є таблиця щонайменше з двох рядків, а вибір способу записано в <code>docs/decisions.md</code> з числами.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Еталон на нових фразах</h4>
+<p>Допиши у свій CSV 10 нових розмов з фразами, яких немає в навчальних даних (попроси когось вигадати їх за тебе), а в <code>*_truth.csv</code> — правильні відповіді. Імпортуй, перебудуй сеанси, проаналізуй і повтори <code>check</code> для обох способів.</p>
+<div class="done-criteria">є чесне порівняння правил і моделі на фразах, яких ти не бачив, коли писав правила.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Спершу правила, потім модель</h4>
+<p>Нехай правила обробляють усе, а модель отримує лише ті сеанси, де правила дали «інше» або «невідомо». Порахуй, яку частку запитів це економить.</p>
+<div class="done-criteria">якість не гірша, ніж у самих правил, а запитів до моделі в рази менше.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо починати з правил, якщо є LLM?","options":["LLM не розуміє української","Правила завжди точніші","Вони дають базову лінію, з якою порівнюють дорожчий спосіб","Так вимагає SQLite"],"a":2,"why":"Без базової лінії не видно, чи виправдана складність."},
+{"q":"Навіщо категорії задано через Literal?","options":["Модель може обрати лише з нашого переліку","Щоб код був коротшим","Щоб перекласти їх","Для швидкості бази"],"a":0,"why":"Інакше «завада», «завади» і «перешкода» стали б трьома категоріями."},
+{"q":"Модель повернула гарний опис, але quote_ok() дала False. Що це означає?","options":["Опис точно хибний","База пошкоджена","Треба видалити запис","Цитати немає в розмові дослівно, подію слід перевірити"],"a":3,"why":"Опис може бути й правильним, але доказу немає, тому ставимо позначку."},
+{"q":"Ти змінив список слів у профілі. Чому звичайний запуск events нічого не перерахував?","options":["Помилка в SQL","Розмови не змінилися, а програма аналізує лише нове; потрібен --refresh","Правила кешує Python","Треба видалити базу"],"a":1,"why":"Це ціна економії: про зміну правил програмі треба сказати."},
+{"q":"Правила дають 100% на навчальному еталоні. Який висновок правильний?","options":["Можна викидати LLM","Еталон зіпсований","Правила добре описують ці фрази, а для нових потрібна перевірка на інших даних","На живих даних теж буде 100%"],"a":2,"why":"Правила писали, знаючи ці дані. Це той самий ефект, що й перенавчання."},
+{"q":"Що дає збільшення BATCH з 4 до 40 для невеликої локальної моделі?","options":["Менше запитів, але більший ризик, що модель щось пропустить або переплутає","Вищу точність","Нижчу temperature","Нічого"],"a":0,"why":"Довга відповідь з багатьма схожими об'єктами — слабке місце малих моделей."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

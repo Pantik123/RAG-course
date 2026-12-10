@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 18 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m18" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Обґрунтувати вибір технології для кожного шару системи|Розрізняти архітектури (RAG, SQL + LLM, витяг фактів, агент, граф) і знати, яка для чого|Підключити OpenAI API поруч з Ollama й перемикатися одним рядком у .env|Порахувати, скільки коштуватиме хмарна модель на твоїх обсягах|Записати своє рішення так, щоб через пів року було зрозуміло, чому саме так"></header>
+<div id="toc"></div>
+
+<p>Досі ти користувався інструментами, які вибрав курс. У власному проєкті вибирати доведеться тобі. Тут розберемо, які варіанти взагалі є, коли який доречний, і додамо другу модель — через OpenAI API. У <a href="p4.html">Проєкті 1</a> ти запустиш обидва варіанти на тих самих даних і порівняєш. Як розкласти власний код на частини (сервіси, репозиторії, чиста архітектура) — тема <a href="m19.html">модуля 19</a>.</p>
+
+<h2>1. Від чого залежить вибір</h2>
+<p>Питання «яка база найкраща?» не має відповіді без контексту. Спершу дай відповіді на шість питань:</p>
+<table>
+<tr><th>Питання</th><th>На що впливає</th><th>Приклад</th></tr>
+<tr><td>Що питатимуть: «знайди» чи «порахуй»?</td><td>Архітектура</td><td>«Скільки разів працювала частота» — це SQL, а не RAG</td></tr>
+<tr><td>Чи можна надсилати дані назовні?</td><td>Локальна модель чи API</td><td>Персональні дані заявників — лише локально або після знеособлення</td></tr>
+<tr><td>Скільки даних на день і за рік?</td><td>База, спосіб пошуку</td><td>2000 записів на день — це понад 700 тисяч на рік, для SQLite це посильно</td></tr>
+<tr><td>Скільки користувачів водночас пишуть?</td><td>SQLite чи PostgreSQL</td><td>Один користувач — SQLite</td></tr>
+<tr><td>Яка ціна помилки?</td><td>Перевірки, участь людини</td><td>Зведення читає людина, тому потрібні цитати й джерела</td></tr>
+<tr><td>Хто це підтримуватиме?</td><td>Складність стеку</td><td>Одна людина — мінімум окремих серверів</td></tr>
+</table>
+<div class="tip"><span class="label">💡 Правило</span>Бери найпростіше, що розв'язує задачу. На складніше переходь тоді, коли простіше вперлося в межу, яку ти <em>виміряв</em>.</div>
+
+<h2>2. Шари системи: які є варіанти</h2>
+<table>
+<tr><th>Шар</th><th>Варіанти</th><th>Коли що брати</th></tr>
+<tr><td><strong>Мовна модель</strong></td><td>Локально: Ollama, llama.cpp, vLLM. Хмара: OpenAI, Claude, Gemini</td><td>Ollama — один комп'ютер, приватні дані. vLLM — власний сервер з потужною відеокартою і багатьма користувачами. Хмара — потрібна вища якість, а дані можна передавати</td></tr>
+<tr><td><strong>Ембедінги</strong></td><td>bge-m3 через Ollama, sentence-transformers, хмарні</td><td>bge-m3 для української на ноутбуці. Змінив модель — перерахуй усі вектори</td></tr>
+<tr><td><strong>Записи й підрахунки</strong></td><td>SQLite, PostgreSQL, DuckDB</td><td>SQLite — один користувач, один файл. PostgreSQL — кілька користувачів і ролі. DuckDB — важка аналітика по мільйонах рядків</td></tr>
+<tr><td><strong>Векторний пошук</strong></td><td>numpy, ChromaDB, Qdrant, pgvector</td><td>numpy — до десятків тисяч текстів. ChromaDB — легко почати. Qdrant — великі обсяги. pgvector — якщо PostgreSQL вже є</td></tr>
+<tr><td><strong>Пошук за словами</strong></td><td>rank-bm25, SQLite FTS5, Elasticsearch / OpenSearch</td><td>rank-bm25 — тисячі текстів у пам'яті. FTS5 — великий архів в одному файлі. Elasticsearch — окремий сервер для великих систем</td></tr>
+<tr><td><strong>Аудіо → текст</strong></td><td>faster-whisper локально, хмарне розпізнавання</td><td>Локально — безкоштовно й приватно. Хмара — коли комп'ютер слабкий або якості бракує</td></tr>
+<tr><td><strong>Інтерфейс</strong></td><td>Streamlit, Gradio, FastAPI + React</td><td>Streamlit — внутрішній інструмент за день. React — продукт для багатьох з власним дизайном</td></tr>
+<tr><td><strong>З'єднання частин</strong></td><td>Чистий Python, LangChain, LlamaIndex</td><td>Чистий Python, поки розумієш увесь потік. Фреймворк — коли треба багато готових конекторів</td></tr>
+</table>
+
+<h2>3. Архітектури: яка для якого завдання</h2>
+<table>
+<tr><th>Архітектура</th><th>Як працює</th><th>Для чого</th><th>Де не підходить</th></tr>
+<tr><td><strong>Усе в промпт</strong></td><td>Документ цілком іде в контекст</td><td>Один-два документи, разове завдання</td><td>Архів: дорого й повільно</td></tr>
+<tr><td><strong>Простий RAG</strong><br><small>модулі 9–12</small></td><td>Знайти схожі шматки → відповісти</td><td>«Що відомо про…», довідка по документах</td><td>Підрахунки, «усі випадки», тенденції</td></tr>
+<tr><td><strong>Гібридний RAG</strong><br><small>модуль 16</small></td><td>Ембедінги + BM25</td><td>Є коди, номери, прізвища</td><td>Там само, де й простий RAG</td></tr>
+<tr><td><strong>Витяг → таблиця</strong><br><small>модулі 13, 15</small></td><td>LLM один раз перетворює текст на поля, далі працює код</td><td>Порівняння періодів, статистика, зведення</td><td>Питання про те, чого немає в полях</td></tr>
+<tr><td><strong>SQL + LLM</strong></td><td>Код рахує запитом до бази, LLM пояснює</td><td>«Скільки, коли, хто»</td><td>Пошук за змістом</td></tr>
+<tr><td><strong>Маршрутизатор</strong></td><td>Спершу визначити тип питання, потім обрати шлях</td><td>Питання різних типів в одному вікні</td><td>Зайвий, якщо тип питання один</td></tr>
+<tr><td><strong>Агент</strong></td><td>LLM сама викликає інструменти, поки не збере відповідь</td><td>Багатокрокові дослідження</td><td>Щоденний звіт: повільніше, дорожче, менш передбачувано</td></tr>
+<tr><td><strong>GraphRAG</strong></td><td>Граф об'єктів і зв'язків</td><td>«Як пов'язані А і Б через інших»</td><td>Прості питання: граф дорого будувати й оновлювати</td></tr>
+<tr><td><strong>Донавчання</strong></td><td>Змінити саму модель</td><td>Сталий стиль або вузька класифікація на тисячах прикладів</td><td>Нові факти: для них є RAG</td></tr>
+</table>
+<div class="example"><span class="label">📌 Чому RAG не вміє рахувати</span>Питання: «Скільки разів працювала частота 14.200 цього тижня?» RAG знайде, скажімо, 5 найсхожіших розмов, і модель відповість «п'ять». А їх у навчальних даних 11. Пошук повертає <em>схоже</em>, а не <em>все</em>. Тому підрахунок робить SQL.</div>
+<p>Проєкт 1 поєднує чотири рядки цієї таблиці: витяг у таблицю, SQL + LLM, гібридний пошук і маршрутизатор.</p>
+<div class="flow">
+  <div class="box">🎙️ Аудіо / CSV</div><span class="arrow">→</span><div class="box">🗄️ SQLite<small>записи, сеанси</small></div><span class="arrow">→</span>
+  <div class="box hl">🧩 Витяг подій<small>правила або LLM</small></div><span class="arrow">→</span><div class="box">🧮 SQL<small>підрахунки, зміни</small></div><span class="arrow">→</span>
+  <div class="box hl">🧠 Маршрутизатор<small>порахувати / порівняти / знайти</small></div><span class="arrow">→</span><div class="box">📝 Зведення, відповіді</div>
+</div>
+
+<h2>4. Локальна модель чи API</h2>
+<table>
+<tr><th></th><th>Ollama на ноутбуці</th><th>OpenAI API</th></tr>
+<tr><td>Дані</td><td>Не покидають комп'ютер</td><td>Надсилаються на сервери компанії. Перевір її умови зберігання і свої правила</td></tr>
+<tr><td>Гроші</td><td>0, крім заліза й електрики</td><td>За кожен токен</td></tr>
+<tr><td>Якість</td><td>Модель 7B дає раду класифікації, але слабша в суржику й довгих текстах</td><td>Зазвичай помітно вища</td></tr>
+<tr><td>Швидкість</td><td>Залежить від відеокарти</td><td>Зазвичай секунди; запити можна слати паралельно</td></tr>
+<tr><td>Надійність</td><td>Працює без інтернету</td><td>Потрібні інтернет, ключ і гроші на рахунку; старі моделі з часом вимикають</td></tr>
+<tr><td>Відтворюваність</td><td>Модель на диску не зміниться</td><td>Поведінка може змінитися з новою версією</td></tr>
+</table>
+<p>Слово «зазвичай» не замінює перевірки. У <a href="p4.html">кроці 4 проєкту</a> ти виміряєш обидва варіанти на даних з відомими відповідями.</p>
+
+<h3>Скільки це коштує</h3>
+<p>Ціни OpenAI за 1 млн токенів, перевірені 10.12.2026 (<a href="https://developers.openai.com/api/docs/pricing">актуальні тут</a>):</p>
+<table>
+<tr><th>Модель</th><th>Вхід</th><th>Вихід</th><th>Для чого</th></tr>
+<tr><td><code>gpt-6.2-astra</code></td><td>$8</td><td>$40</td><td>Найскладніші завдання</td></tr>
+<tr><td><code>gpt-6.2-sol</code></td><td>$2</td><td>$10</td><td>Баланс якості й ціни; типова в нашому коді</td></tr>
+<tr><td><code>gpt-6-luna</code></td><td>$0.10</td><td>$0.50</td><td>Масова проста робота: класифікація, витяг</td></tr>
+</table>
+<div class="note"><span class="label">🧮 Формула</span>ціна = (вхідні токени × ціна входу + вихідні токени × ціна виходу) / 1 000 000.<br>
+Приклад з округленими припущеннями: 700 сеансів на день, по 250 токенів входу і 150 виходу на сеанс. Разом 175 тис. входу і 105 тис. виходу.<br>
+Sol: 0.175 × 2 + 0.105 × 10 = <strong>$1.40 на день</strong>. Luna: 0.175 × 0.10 + 0.105 × 0.50 = <strong>$0.07 на день</strong>.<br>
+Міркування моделі теж рахуються як вихідні токени, тому справжні числа бери зі скрипта в завданні 3.</div>
+<div class="warn"><span class="label">⚠️ Підписка ChatGPT — це не API</span>API оплачується окремо, навіть якщо в тебе є платний ChatGPT. Почни з маленької суми на рахунку та подивись у кабінеті, які там є обмеження витрат.</div>
+
+<h2>5. Один користувач чи кілька</h2>
+<p>Проєкт робимо для однієї людини. Якщо користувачів побільшає, аналітика не зміниться. Зміниться те, що довкола неї: база, вхід за паролем, черга важких завдань, журнал дій. Детальний план — у <a href="p6.html">кроці 6</a>. Щоб цей перехід був можливий, не змішуй логіку з інтерфейсом.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: що таке «суворий» JSON</summary>
+<p>У режимі <code>strict</code> OpenAI гарантує відповідність схемі, але вимагає, щоб <em>кожне</em> поле було в <code>required</code>, а кожен об'єкт мав <code>additionalProperties: false</code>. Pydantic сам цього не додає, тому в коді є функція <code>_strict()</code>, яка доповнює схему. Наслідок для твоїх моделей: замість необов'язкового поля використовуй порожній рядок.</p>
+<p>Схема гарантує <em>форму</em>, а не <em>правду</em>: модель може вкласти вигадану цитату в ідеальний JSON. Тому перевірка цитат з модуля 13 лишається.</p>
+</details>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Ціни OpenAI</strong> — <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">OpenAI</a><small>Перевір перед розрахунком: ціни змінюються</small></li>
+<li><strong>Суворий JSON</strong> — <a href="https://developers.openai.com/api/docs/guides/structured-outputs" target="_blank" rel="noopener">OpenAI</a><small>Що підтримує схема</small></li>
+<li><strong>Агенти</strong> — <a href="https://huggingface.co/learn/agents-course/unit1/introduction" target="_blank" rel="noopener">Hugging Face</a><small>Безкоштовний курс Hugging Face</small></li>
+<li><strong>GraphRAG</strong> — <a href="https://microsoft.github.io/graphrag/" target="_blank" rel="noopener">microsoft.github.io</a><small>Проєкт Microsoft: коли потрібен граф</small></li>
+<li><strong>SQLite чи сервер</strong> — <a href="https://sqlite.org/whentouse.html" target="_blank" rel="noopener">SQLite</a><small>Чесна відповідь від авторів SQLite</small></li>
+<li><strong>Записи рішень (ADR)</strong> — <a href="https://adr.github.io" target="_blank" rel="noopener">adr.github.io</a><small>Шаблони й приклади</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<p>Модуль можна пройти й без ключа API: виконай завдання 2 і 4, а в завданні 3 запусти лише <code>ollama</code>.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Ключ OpenAI</h4>
+<ol class="steps">
+<li>Зареєструйся на <a href="https://platform.openai.com">platform.openai.com</a>, поповни рахунок на мінімальну суму і створи ключ у розділі API keys.</li>
+<li>Встанови бібліотеку: <code>pip install openai</code>, потім <code>pip freeze > requirements.txt</code>.</li>
+<li>Онови <code>.env</code> (ключ — лише сюди, не в код!):</li>
+</ol>
+<pre><code># Хто відповідає: ollama | openai | claude
+LLM_PROVIDER=ollama
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-6.2-sol
+OPENAI_EFFORT=low</code></pre>
+<div class="done-criteria">ключ лежить лише в <code>.env</code>, а <code>git status</code> цього файлу не показує.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Другий провайдер у llm.py</h4>
+<p>Заміни обидва файли повністю. Функції <code>chat</code>, <code>ask</code> і <code>stream</code> викликаються так само, як раніше, тому жоден інший модуль змінювати не треба. Саме для цього в модулі 6 ми зробили одну точку виклику.</p>
+<pre data-file="analyst/config.py"><code>"""Налаштування проєкту. Значення беруться з файлу .env (або змінних середовища)."""
+import os
+import sys
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Windows: щоб українські літери й емодзі не ламали print() навіть при записі виводу у файл
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")      # ollama | openai | claude
+CHAT_MODEL = os.getenv("CHAT_MODEL", "qwen2.5:7b")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")  # дешевша: gpt-6-luna
+OPENAI_EFFORT = os.getenv("OPENAI_EFFORT", "low")       # скільки модель «думає»: low | medium | high
+NUM_CTX = int(os.getenv("NUM_CTX", "8192"))             # розмір контекстного вікна для Ollama
+
+DATA_DIR = os.getenv("DATA_DIR", "data/reports")
+STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")
+DB_DIR = os.getenv("DB_DIR", "storage/chroma")</code></pre>
+<details class="code-box" id="code-analyst-config-py"><summary>🧩 Розбір коду: Налаштування з OpenAI</summary>
+<p><strong>Як виконується:</strong> Той самий файл, що й у модулі 6, плюс два рядки.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td>Хто відповідає на запити</td><td><code>ollama</code>, <code>openai</code> або <code>claude</code></td></tr>
+<tr><td><code>OPENAI_MODEL</code></td><td>Яка модель OpenAI</td><td>Визначає якість і ціну</td></tr>
+<tr><td><code>OPENAI_EFFORT</code></td><td>Скільки модель міркує перед відповіддю</td><td><code>low</code> — швидше й дешевше</td></tr>
+</table></div>
+</details>
+<pre data-file="analyst/llm.py"><code>"""Єдина точка виклику LLM для всього проєкту.
+Підтримує локальну Ollama (за замовчуванням) і хмарні OpenAI API та Claude API."""
+import json
+
+import ollama
+
+from analyst import config
+
+usage: list[tuple[int, int]] = []   # токени запитів до OpenAI: (вхід, вихід)
+
+
+def chat(messages: list[dict], system: str | None = None,
+         temperature: float = 0.2, json_schema: dict | None = None) -&gt; str:
+    """Надсилає список повідомлень і повертає текст відповіді.
+
+    messages    — [{"role": "user" | "assistant", "content": "..."}]
+    system      — системна інструкція (роль і правила)
+    json_schema — якщо задано, модель має повернути JSON за цією схемою
+    """
+    if config.LLM_PROVIDER == "claude":
+        return _chat_claude(messages, system, json_schema)
+    if config.LLM_PROVIDER == "openai":
+        return _chat_openai(messages, system, json_schema)
+
+    full = ([{"role": "system", "content": system}] if system else []) + messages
+    response = ollama.chat(
+        model=config.CHAT_MODEL,
+        messages=full,
+        format=json_schema,  # None — звичайний текст; схема — строгий JSON
+        options={"temperature": temperature, "num_ctx": config.NUM_CTX},
+    )
+    return response["message"]["content"]
+
+
+def ask(prompt: str, system: str | None = None, **kwargs) -&gt; str:
+    """Скорочення: одне питання → одна відповідь."""
+    return chat([{"role": "user", "content": prompt}], system=system, **kwargs)
+
+
+def stream(prompt: str, system: str | None = None):
+    """Генератор: віддає відповідь шматочками, щойно вони з'являються."""
+    if config.LLM_PROVIDER in ("claude", "openai"):
+        yield ask(prompt, system)
+        return
+    full = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": "user", "content": prompt}
+    ]
+    for part in ollama.chat(model=config.CHAT_MODEL, messages=full, stream=True,
+                            options={"temperature": 0.2, "num_ctx": config.NUM_CTX}):
+        yield part["message"]["content"]
+
+
+def _chat_claude(messages: list[dict], system: str | None, json_schema: dict | None) -&gt; str:
+    import anthropic  # pip install anthropic; ключ береться з ANTHROPIC_API_KEY
+
+    client = anthropic.Anthropic()
+    if json_schema:
+        system = (system or "") + (
+            "\n\nПоверни ЛИШЕ валідний JSON без пояснень і без ``` за схемою:\n"
+            + json.dumps(json_schema, ensure_ascii=False)
+        )
+    extra = {"system": system} if system else {}
+    response = client.beta.messages.create(
+        model=config.CLAUDE_MODEL,
+        max_tokens=16000,
+        messages=messages,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # при відмові моделі запит автоматично піде на запасну
+        **extra,
+    )
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Модель відмовилась відповідати на цей запит")
+    text = "".join(block.text for block in response.content if block.type == "text").strip()
+    if json_schema:  # про всяк випадок прибираємо обгортку ```json ... ```
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return text
+
+
+def _strict(schema):
+    """Схема Pydantic → суворий режим OpenAI: усі поля обов'язкові, зайві заборонені."""
+    if isinstance(schema, list):
+        return [_strict(x) for x in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: _strict(v) for k, v in schema.items() if k != "default"}
+    if out.get("type") == "object" and "properties" in out:
+        out["additionalProperties"] = False
+        out["required"] = list(out["properties"])
+    return out
+
+
+def _chat_openai(messages: list[dict], system: str | None, json_schema: dict | None) -&gt; str:
+    from openai import OpenAI  # pip install openai; ключ береться з OPENAI_API_KEY
+
+    extra = {}
+    if system:
+        extra["instructions"] = system
+    if json_schema:
+        extra["text"] = {"format": {"type": "json_schema", "name": "answer",
+                                    "schema": _strict(json_schema), "strict": True}}
+    response = OpenAI().responses.create(
+        model=config.OPENAI_MODEL,
+        input=messages,
+        reasoning={"effort": config.OPENAI_EFFORT},
+        store=False,               # не зберігати відповідь для подальшого доступу через API
+        **extra,
+    )
+    for item in response.output:   # модель може відмовитись відповідати
+        for part in getattr(item, "content", None) or []:
+            if part.type == "refusal":
+                raise RuntimeError(f"Модель відмовилась відповідати: {part.refusal}")
+    if response.status != "completed":
+        reason = response.incomplete_details.reason if response.incomplete_details else response.status
+        raise RuntimeError(f"Відповідь неповна: {reason}")
+    usage.append((response.usage.input_tokens, response.usage.output_tokens))
+    return response.output_text.strip()
+
+
+if __name__ == "__main__":
+    print(ask("Поясни одним реченням, що таке ембедінг.", system="Відповідай українською."))</code></pre>
+<details class="code-box" id="code-analyst-llm-py"><summary>🧩 Розбір коду: Три постачальники за однією функцією</summary>
+<p><strong>Як виконується:</strong> <code>ask()</code> → <code>chat()</code> → залежно від <code>LLM_PROVIDER</code>: <code>_chat_openai()</code>, <code>_chat_claude()</code> або Ollama.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>chat()</code></td><td>Вибирає шлях і повертає текст. Для решти програми вибір непомітний</td><td><code>json_schema</code> працює з усіма; <code>temperature</code> — лише з Ollama</td></tr>
+<tr><td><code>_strict()</code></td><td>Рекурсивно обходить схему й додає вимоги суворого режиму</td><td><code>additionalProperties</code>, <code>required</code></td></tr>
+<tr><td><code>_chat_openai()</code></td><td>Складає запит, перевіряє відмову і повноту, записує витрату токенів</td><td><code>instructions</code> — системна роль; <code>store=False</code> — не зберігати відповідь для доступу через API</td></tr>
+<tr><td><code>usage</code></td><td>Список «вхідні токени, вихідні токени» за кожен запит; з нього скрипти рахують ціну</td><td>Росте, доки працює програма</td></tr>
+</table></div>
+</details>
+<p>Перевір обидва варіанти. Провайдера можна змінити й без редагування <code>.env</code>:</p>
+<pre><code>python -m analyst.llm
+$env:LLM_PROVIDER="openai"; python -m analyst.llm
+Remove-Item Env:LLM_PROVIDER</code></pre>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>OPENAI_MODEL</code></td><td>Якість і ціна; Sol у 20 разів дорожча за Luna</td><td>Почни з <code>gpt-6.2-sol</code>, потім перевір, чи вистачає <code>gpt-6-luna</code></td></tr>
+<tr><td><code>OPENAI_EFFORT</code></td><td>Скільки модель міркує перед відповіддю: якість, час, ціна</td><td><code>low</code> для витягу, <code>medium</code> для висновків</td></tr>
+<tr><td><code>store=False</code></td><td>Відповідь не зберігається для повторного доступу через API. Загальних правил зберігання в компанії це не скасовує</td><td>Не змінюй</td></tr>
+<tr><td><code>temperature</code></td><td>Моделям GPT-6.2 не передаємо: вони керуються через <code>effort</code></td><td>В Ollama працює, як раніше</td></tr>
+</table></div></details>
+<details class="out-box"><summary>🖥️ Типові помилки <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<div class="params-wrap"><table>
+<tr><th>Помилка</th><th>Причина</th></tr>
+<tr><td><code>401 AuthenticationError</code></td><td>Неправильний ключ або його немає в <code>.env</code></td></tr>
+<tr><td><code>429 insufficient_quota</code></td><td>На рахунку API немає грошей (підписка ChatGPT не допоможе)</td></tr>
+<tr><td><code>404 model_not_found</code></td><td>Помилка в назві моделі або немає доступу до неї</td></tr>
+<tr><td><code>Відповідь неповна: …</code></td><td>Наша перевірка: модель не завершила відповідь</td></tr>
+</table></div></details>
+<div class="done-criteria">одна й та сама команда відповідає через Ollama і через OpenAI, а відрізняється лише змінна <code>LLM_PROVIDER</code>.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Порівняй на знайомому завданні</h4>
+<p>Скрипт бере витяг фактів з модуля 13 і виконує його різними моделями.</p>
+<pre data-file="playground/18_providers.py"><code>"""Те саме завдання модуля 13 — через Ollama і через OpenAI. Хто кращий на твоїх даних?
+
+    python playground/18_providers.py ollama openai:gpt-6-luna openai:gpt-6.2-sol
+"""
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from analyst import config, llm
+from analyst.extract import extract_facts
+from analyst.loader import load_reports
+
+# $ за 1 млн токенів (вхід, вихід) на 10.12.2026. Перевір: developers.openai.com/api/docs/pricing
+PRICES = {"gpt-6.2-astra": (8, 40), "gpt-6.2-sol": (2, 10), "gpt-6-luna": (0.10, 0.50)}
+
+docs = load_reports(date="2026-12-09")[:2]
+print(f"Документів: {len(docs)}")
+for spec in sys.argv[1:] or ["ollama"]:
+    provider, _, model = spec.partition(":")
+    config.LLM_PROVIDER = provider
+    if model:
+        setattr(config, {"ollama": "CHAT_MODEL", "openai": "OPENAI_MODEL", "claude": "CLAUDE_MODEL"}[provider], model)
+    llm.usage.clear()
+    start = time.time()
+    facts = [f for d in docs for f in extract_facts(d)]
+    print(f"\n=== {spec}: фактів {len(facts)}, справжніх цитат {sum(f['verified'] for f in facts)}, "
+          f"{time.time() - start:.1f} с")
+    if llm.usage:
+        tokens = [sum(x) for x in zip(*llm.usage)]
+        price = PRICES.get(config.OPENAI_MODEL)
+        cost = f"${(tokens[0] * price[0] + tokens[1] * price[1]) / 1e6:.4f}" if price else "ціна невідома"
+        print(f"    токени: вхід {tokens[0]}, вихід {tokens[1]} → {cost}")
+    for f in facts[:4]:
+        print(f"    {'✓' if f['verified'] else '?'} {f['topic']} | {f['object']} | {f['status'][:70]}")</code></pre>
+<details class="code-box" id="code-playground-18_providers-py"><summary>🧩 Розбір коду: Одне завдання різним моделям</summary>
+<p><strong>Як виконується:</strong> Для кожної моделі з командного рядка: перемкнути налаштування → витягти факти з двох документів → показати якість, час і ціну.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>spec.partition(":")</code></td><td>Ділить <code>openai:gpt-6-luna</code> на постачальника і модель</td><td>Без двокрапки береться модель з <code>.env</code></td></tr>
+<tr><td><code>setattr(config, …)</code></td><td>Змінює модель лише на час роботи скрипта</td><td>—</td></tr>
+<tr><td><code>PRICES</code></td><td>Ціни за мільйон токенів</td><td>Онови, якщо змінилися</td></tr>
+<tr><td><code>load_reports(…)[:2]</code></td><td>Обмежує дослід двома документами, щоб не витратити зайвого</td><td>—</td></tr>
+</table></div>
+</details>
+<pre><code>python playground/18_providers.py ollama openai:gpt-6-luna openai:gpt-6.2-sol</code></pre>
+<p>Порівняй факти з еталоном у <code>data/facts_example/2026-12-09.json</code>. Дивись не на кількість, а на те, чи є зайві факти, чи пропущено важливе і чи справжні цитати.</p>
+<div class="done-criteria">у журналі є таблиця: модель, скільки фактів правильних, скільки пропущено, час, ціна.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Запиши рішення</h4>
+<p>Створи <code>docs/decisions.md</code>. Такі записи називають ADR (Architecture Decision Record). Вони потрібні, щоб через пів року не гадати, чому зроблено саме так.</p>
+<pre><code># Рішення 1. Модель для витягу подій
+Дата: 2026-12-11. Статус: прийнято
+Контекст: до 2000 записів на день, один користувач, дані без персональних відомостей.
+Варіанти: Ollama qwen2.5:7b; OpenAI gpt-6-luna; OpenAI gpt-6.2-sol.
+Рішення: ...
+Чому: ... (з числами із завдання 3)
+Мінуси, з якими погоджуємось: ...
+Коли переглянути: якщо записів стане більше 5000 на день або ціна перевищить ... на місяць.</code></pre>
+<p>Опиши так щонайменше три шари: модель, базу, пошук.</p>
+<div class="done-criteria">у кожному рішенні є відкинуті варіанти і умова, за якої його варто переглянути.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Змішана схема</h4>
+<p>Не обов'язково вибирати одну модель на все. Витяг подій (багато коротких запитів) може робити Ollama, а підсумок дня (один запит) — OpenAI. Додай у <code>chat()</code> параметр <code>provider: str | None = None</code>, що має перевагу над <code>config.LLM_PROVIDER</code>.</p>
+<div class="done-criteria">в одному запуску два завдання виконали різні провайдери.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"«Скільки звернень було через гарячу лінію минулого тижня?» Яка архітектура дасть точну відповідь?","options":["Простий RAG з k=10","Запит SQL до таблиці записів","GraphRAG","Донавчання моделі"],"a":1,"why":"Пошук повертає кілька схожих шматків, а не всі випадки. Рахувати має база."},
+{"q":"Коли переходити з SQLite на PostgreSQL?","options":["Одразу, бо це професійніше","Коли записів більше тисячі","Коли потрібно кілька користувачів, що водночас пишуть, і розмежування прав","Коли з'явилася LLM"],"a":2,"why":"SQLite спокійно тримає сотні тисяч записів, але водночас писати в неї може лише один процес."},
+{"q":"Що гарантує режим strict у JSON-відповіді OpenAI?","options":["Відповідність схемі: поля і типи","Правдивість фактів","Дослівність цитат","Найнижчу ціну"],"a":0,"why":"Гарантована форма, а не зміст. Цитати й числа перевіряє наш код."},
+{"q":"Треба, щоб система знала про нові документи, які з'являються щодня. Що обрати?","options":["Донавчання щоночі","Більшу temperature","Іншу мову програмування","RAG або базу з витягнутими фактами"],"a":3,"why":"Донавчання погано підходить для свіжих фактів і не дає посилань на джерело."},
+{"q":"Чому під час додавання OpenAI не довелося змінювати briefing.py і compare.py?","options":["Вони не використовують LLM","Усі виклики моделі йдуть через одну функцію в llm.py","OpenAI і Ollama мають однаковий мережевий протокол","Python узгоджує це сам"],"a":1,"why":"Рішення з модуля 6 про одну точку виклику тепер окупилося."},
+{"q":"За день 200 тис. вхідних і 100 тис. вихідних токенів, модель gpt-6.2-sol ($2 / $10). Скільки це коштує?","options":["$0.14","$1.40","$12","$14"],"a":1,"why":"0.2 × 2 + 0.1 × 10 = 1.40 долара."},
+{"q":"Для щоденного звіту за сталим шаблоном пропонують агента. Головне заперечення?","options":["Агенти не пишуть українською","Агенту потрібна відеокарта","Кроки відомі наперед, тож звичайний код дешевший, швидший і передбачуваніший","Агент не працює з SQLite"],"a":2,"why":"Агент виправданий, коли послідовність кроків наперед невідома."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

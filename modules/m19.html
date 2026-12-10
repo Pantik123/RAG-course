@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 19 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m19" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Розуміти слова, які чутимеш у кожній команді: сервіс, репозиторій, сутність, DTO, порт, адаптер|Відрізняти шарувату, гексагональну й чисту архітектуру, моноліт і мікросервіси|Пояснити правило залежностей і що таке DDD|Розкласти невелику програму на домен, репозиторій, сервіс та інтерфейс|Розуміти, коли все це потрібно, а коли лише заважає"></header>
+<div id="toc"></div>
+
+<p>У <a href="m18.html">модулі 18</a> ти вибирав <em>технології</em>: яку базу, модель, пошук. Тут ідеться про інше: <em>як розкласти власний код</em>, щоб через пів року його можна було змінити, нічого не зламавши. Мета модуля — орієнтуватися. Коли в статті, вакансії чи чужому репозиторії трапиться «репозиторій», «use case» або «bounded context», ти знатимеш, що це і навіщо.</p>
+
+<h2>1. Яку проблему це розв'язує</h2>
+<p>Ось функція, яка робить усе одразу. Вона працює, і для маленького скрипта цього досить:</p>
+<pre><code>def close_incident():
+    number = int(input("Номер заявки: "))                         # спілкування з людиною
+    text = input("Що зроблено: ")
+    con = sqlite3.connect("storage/incidents.db")                 # база даних
+    row = con.execute("SELECT closed FROM incidents WHERE id = ?", (number,)).fetchone()
+    if row[0]:                                                    # правило
+        print("Заявку вже закрито")
+        return
+    con.execute("UPDATE incidents SET closed = ?, resolution = ? WHERE id = ?",
+                (datetime.now().isoformat(), text, number))
+    con.commit()
+    print("Готово")</code></pre>
+<p>Труднощі починаються, коли програма росте:</p>
+<ul>
+<li>потрібен веб-інтерфейс, а правило «не закривати двічі» сховане поруч з <code>input()</code>, тож його копіюють;</li>
+<li>правило змінилося, його виправили в одній копії й забули про другу;</li>
+<li>щоб перевірити одне правило, треба створити базу й щось уводити з клавіатури;</li>
+<li>перехід на іншу базу зачіпає всі файли.</li>
+</ul>
+<p>Усі архітектури з цього модуля відповідають на одне питання: <strong>як відокремити те, що змінюється з різних причин?</strong></p>
+<div class="analogy"><span class="label">🍽️ Аналогія: ресторан</span>Офіціант приймає замовлення (інтерфейс). Шеф керує порядком приготування (сервіс). Рецепт каже, що має бути в страві (домен). Комірник знає, де лежать продукти (репозиторій). Комору можна переставити, і рецепт від цього не зміниться.</div>
+
+<h2>2. Словник: що є що</h2>
+<table>
+<tr><th>Термін</th><th>Простими словами</th><th>У прикладі цього модуля</th></tr>
+<tr><td><strong>Домен</strong> (domain)</td><td>Предметна область та її правила. Вони існували б і без комп'ютера</td><td>«Термінову заявку треба розв'язати за 4 години»</td></tr>
+<tr><td><strong>Сутність</strong> (entity)</td><td>Об'єкт, який упізнають за номером. Він змінюється, але лишається собою</td><td><code>Incident</code></td></tr>
+<tr><td><strong>Об'єкт-значення</strong> (value object)</td><td>Важливий лише вміст, номера немає. Не змінюється</td><td><code>Priority</code>; ще приклади: дата, сума грошей, координати</td></tr>
+<tr><td><strong>Репозиторій</strong> (repository)</td><td>Дістає та зберігає об'єкти. Решта коду не знає, чи це SQL, файл або пам'ять</td><td><code>SqliteRepository</code></td></tr>
+<tr><td><strong>Сервіс</strong> (service)</td><td>Виконує дію користувача: взяти дані, застосувати правило, зберегти</td><td><code>IncidentService</code></td></tr>
+<tr><td><strong>Сценарій</strong> (use case)</td><td>Одна така дія. Буває методом сервісу або окремим класом</td><td><code>report()</code>, <code>close()</code></td></tr>
+<tr><td><strong>Контролер</strong> (controller, handler)</td><td>Приймає запит ззовні, викликає сервіс, повертає відповідь. Правил тут немає</td><td>Функція <code>main()</code> у <code>cli.py</code>; у FastAPI — функція під <code>@app.post</code></td></tr>
+<tr><td><strong>DTO</strong> (data transfer object)</td><td>Проста структура, щоб передати дані між частинами програми</td><td>Тут немає; у модулі 17 це моделі Pydantic для запиту до API</td></tr>
+<tr><td><strong>Порт</strong> (port) та <strong>інтерфейс</strong></td><td>Домовленість: які методи мають бути. Без реалізації</td><td><code>IncidentRepository</code></td></tr>
+<tr><td><strong>Адаптер</strong> (adapter)</td><td>Конкретна реалізація порту</td><td><code>MemoryRepository</code>, <code>SqliteRepository</code></td></tr>
+<tr><td><strong>Впровадження залежностей</strong> (dependency injection, DI)</td><td>Об'єкт не створює потрібне йому сам, а отримує ззовні</td><td><code>IncidentService(repo, now)</code></td></tr>
+<tr><td><strong>Фабрика</strong> (factory)</td><td>Функція або клас, що створює і налаштовує об'єкти</td><td><code>build_service()</code></td></tr>
+</table>
+<div class="note"><span class="label">🔎 Не плутай</span>«Репозиторій» у Git — це папка з історією коду. «Репозиторій» у цьому модулі — клас, який зберігає об'єкти. Слова однакові, речі різні.</div>
+
+<h2>3. Чотири шари</h2>
+<p>Найпоширеніший поділ. Запит іде згори вниз, відповідь повертається назад:</p>
+<div class="flow">
+  <div class="box">🖥️ Інтерфейс<small>команди, веб, API</small></div><span class="arrow">→</span>
+  <div class="box">⚙️ Сервіс<small>порядок кроків</small></div><span class="arrow">→</span>
+  <div class="box hl">📐 Домен<small>правила</small></div>
+</div>
+<div class="flow">
+  <div class="box">⚙️ Сервіс</div><span class="arrow">→</span>
+  <div class="box">🔌 Порт<small>що вміє сховище</small></div><span class="arrow">←</span>
+  <div class="box">🗄️ Інфраструктура<small>SQLite, файли, LLM</small></div>
+</div>
+<table>
+<tr><th>Шар</th><th>Питання, на яке він відповідає</th><th>Чого в ньому не має бути</th></tr>
+<tr><td>Інтерфейс</td><td>Як людина чи програма до нас звертається?</td><td>SQL, правил</td></tr>
+<tr><td>Сервіс</td><td>Які кроки треба виконати?</td><td><code>print()</code>, SQL, HTML</td></tr>
+<tr><td>Домен</td><td>Що дозволено, а що ні?</td><td>Бази, мережі, бібліотек інтерфейсу</td></tr>
+<tr><td>Інфраструктура</td><td>Як саме зберегти або надіслати?</td><td>Рішень за бізнес-правилами</td></tr>
+</table>
+<div class="tip"><span class="label">💡 Куди покласти рядок коду?</span>Спитай: «Що має змінитися у світі, щоб цей рядок довелося переписати?» Змінився регламент — домен. Змінився порядок дій — сервіс. Змінилася база — репозиторій. Змінився вигляд — інтерфейс.</div>
+
+<h2>4. Чиста архітектура</h2>
+<p>Роберт Мартін описав її 2012 року як кола одне в одному. Головне в ній — <strong>правило залежностей</strong>: код внутрішнього кола нічого не знає про зовнішнє. У Python це видно просто — дивись на рядки <code>import</code>.</p>
+<pre class="out wide">┌───────────────────────────────────────────────┐
+│ 4. База, веб, LLM, бібліотеки                 │
+│   ┌───────────────────────────────────────┐   │
+│   │ 3. Адаптери: репозиторії, контролери  │   │
+│   │   ┌───────────────────────────────┐   │   │
+│   │   │ 2. Сценарії (сервіси)         │   │   │
+│   │   │   ┌───────────────────────┐   │   │   │
+│   │   │   │ 1. Сутності (домен)   │   │   │   │
+│   │   │   └───────────────────────┘   │   │   │
+│   │   └───────────────────────────────┘   │   │
+│   └───────────────────────────────────────┘   │
+└───────────────────────────────────────────────┘
+        імпорти спрямовані лише всередину</pre>
+<p>Виникає питання: як сервіс (коло 2) збереже заявку, якщо йому не можна знати про SQLite (коло 4)? Відповідь: сервіс знає лише <em>порт</em>, тобто перелік методів, а справжню реалізацію йому передають під час запуску. Це називають <strong>інверсією залежностей</strong>, літерою D у наборі принципів SOLID.</p>
+<p><strong>Гексагональна архітектура</strong> (ports &amp; adapters) і <strong>цибулинна</strong> (onion) — близькі родичі: інші малюнки, та сама думка. Зрозумієш одну — упізнаєш решту.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: SOLID п'ятьма рядками</summary>
+<ul>
+<li><strong>S</strong> — єдина відповідальність: у класу одна причина для змін.</li>
+<li><strong>O</strong> — відкритість і закритість: нову поведінку додаєш новим кодом, не переписуючи старий.</li>
+<li><strong>L</strong> — підстановка Лісков: будь-яку реалізацію можна поставити замість іншої, і нічого не зламається. Саме це перевіряють наші тести, коли проходять двічі.</li>
+<li><strong>I</strong> — розділення інтерфейсів: краще кілька вузьких портів, ніж один на сорок методів.</li>
+<li><strong>D</strong> — інверсія залежностей: залежати від домовленості, а не від конкретної реалізації.</li>
+</ul>
+</details>
+
+<h2>5. DDD: предметно-орієнтоване проєктування</h2>
+<p>DDD (Domain-Driven Design) описав Ерік Еванс у книжці 2003 року. Це <strong>не структура папок</strong>, а спосіб роботи: спершу зрозуміти предметну область разом з людьми, які в ній працюють, а потім відобразити це розуміння в коді.</p>
+<table>
+<tr><th>Поняття</th><th>Що означає</th><th>Приклад</th></tr>
+<tr><td><strong>Спільна мова</strong> (ubiquitous language)</td><td>Розробник, замовник і код вживають ті самі слова</td><td>Диспетчер каже «закрити заявку» — метод зветься <code>close()</code>, а не <code>update_status_2()</code></td></tr>
+<tr><td><strong>Обмежений контекст</strong> (bounded context)</td><td>Межа, всередині якої слово має одне значення</td><td>У пакеті <code>analyst</code> «факт» — витяг з документа, у <code>journal</code> «подія» — позначка розмови. Схоже, але моделі окремі, і це правильно</td></tr>
+<tr><td><strong>Агрегат</strong> (aggregate)</td><td>Група об'єктів, яку змінюють лише разом, через головний об'єкт</td><td>Заявка з коментарями: коментар додають через заявку, щоб не прокоментувати закриту</td></tr>
+<tr><td><strong>Доменний сервіс</strong></td><td>Правило, яке не належить одній сутності</td><td>«Чи є вже така сама заявка з цього місця?»</td></tr>
+<tr><td><strong>Доменна подія</strong> (domain event)</td><td>Запис про те, що важливе сталося</td><td>«Заявку закрито» → надіслати листа заявнику</td></tr>
+</table>
+<p>Разом із сутністю, об'єктом-значенням і репозиторієм з розділу 2 це майже весь базовий словник DDD.</p>
+<div class="example"><span class="label">📌 DDD і чиста архітектура — не суперники</span>DDD відповідає на питання «<em>що</em> моделювати і якими словами», чиста архітектура — «<em>куди</em> це покласти й хто кого імпортує». Їх часто поєднують, але кожна працює й окремо.</div>
+
+<h2>6. Карта стилів</h2>
+<table>
+<tr><th>Стиль</th><th>Суть</th><th>Коли доречний</th><th>Ціна</th></tr>
+<tr><td><strong>Скрипт</strong></td><td>Один файл згори вниз</td><td>Разове завдання, дослід (<code>playground/</code>)</td><td>Погано росте</td></tr>
+<tr><td><strong>Шарувата</strong> (layered)</td><td>Інтерфейс → сервіс → дані</td><td>Більшість невеликих програм</td><td>Правила легко розповзаються по шарах</td></tr>
+<tr><td><strong>MVC</strong></td><td>Модель, вигляд, контролер</td><td>Вебсайти. Django використовує близький варіант</td><td>Стосується передусім інтерфейсу, а не всієї програми</td></tr>
+<tr><td><strong>Чиста / гексагональна</strong></td><td>Домен у центрі, решта — змінні адаптери</td><td>Багато правил, кілька баз чи інтерфейсів, довге життя</td><td>Більше файлів і посередників</td></tr>
+<tr><td><strong>Модульний моноліт</strong></td><td>Одна програма, всередині — модулі з чіткими межами</td><td>Добрий вибір за замовчуванням для команди</td><td>Межі треба берегти самим</td></tr>
+<tr><td><strong>Мікросервіси</strong></td><td>Багато малих програм, що спілкуються мережею</td><td>Багато команд, частини з різним навантаженням</td><td>Мережеві збої, розгортання, стеження за десятками сервісів</td></tr>
+<tr><td><strong>Подієва</strong> (event-driven)</td><td>Частини обмінюються подіями через чергу</td><td>Довгі фонові завдання, багато отримувачів</td><td>Важче простежити, що і чому сталося</td></tr>
+<tr><td><strong>CQRS</strong></td><td>Окремі моделі для запису й читання</td><td>Читають зовсім не так, як пишуть</td><td>Дві моделі замість однієї</td></tr>
+</table>
+<p>Ці стилі поєднують: моноліт може бути шаруватим, а мікросервіс усередині — гексагональним.</p>
+
+<h2>7. Де це в коді курсу</h2>
+<p>Пакет <code>analyst</code> ти вже маєш, а <code>journal</code> з'явиться в <a href="p1.html">Проєкті 1</a>. Тоді повернися до цієї таблиці.</p>
+<table>
+<tr><th>Роль</th><th>analyst</th><th>journal</th></tr>
+<tr><td>Інтерфейс</td><td><code>app/ui.py</code>, <code>app/api.py</code></td><td><code>app/journal_ui.py</code></td></tr>
+<tr><td>Сценарії</td><td><code>briefing.py</code>, <code>compare.py</code></td><td><code>daily.py</code>, <code>digest.py</code>, <code>ask.py</code></td></tr>
+<tr><td>Правила, чисті обчислення</td><td><code>checks.py</code>, <code>chunker.py</code></td><td><code>profiles.py</code>, функція <code>diff()</code> у <code>changes.py</code></td></tr>
+<tr><td>Інфраструктура</td><td><code>llm.py</code>, <code>store.py</code>, <code>embeddings.py</code></td><td><code>db.py</code>, <code>audio.py</code></td></tr>
+</table>
+<p>Файл <code>llm.py</code> по суті працює як адаптер: решта програми викликає <code>chat()</code> і не знає, чи відповідає Ollama, чи OpenAI. Тому в модулі 18 заміна моделі зачепила лише <code>llm.py</code> і налаштування.</p>
+<div class="note"><span class="label">🧾 Чесно про компроміс</span>Це не чиста архітектура. У <code>journal</code> репозиторію немає: SQL стоїть просто в <code>stats.py</code>, <code>changes.py</code> та інших файлах. Для однієї людини й однієї бази так коротше й зрозуміліше, до того ж підрахунки там <em>і є</em> запитами SQL. Репозиторій окупиться, якщо ти переходитимеш на PostgreSQL, як описано в <a href="p6.html">кроці 6 проєкту</a>.</div>
+
+<h2>8. Скільки архітектури потрібно</h2>
+<table>
+<tr><th>Ситуація</th><th>Чого досить</th></tr>
+<tr><td>Скрипт до 200 рядків, користуєшся сам</td><td>Функції зі зрозумілими назвами</td></tr>
+<tr><td>Внутрішній інструмент, один-два розробники</td><td>Шари: інтерфейс окремо, логіка окремо, доступ до даних окремо</td></tr>
+<tr><td>Багато правил, потрібні тести, кілька інтерфейсів</td><td>Домен + сервіс + репозиторій, як у практиці нижче</td></tr>
+<tr><td>Кілька команд, складна предметна область</td><td>DDD, модульний моноліт; мікросервіси — коли є виміряна потреба</td></tr>
+</table>
+<p>Типові помилки:</p>
+<ul>
+<li><strong>Надмірна архітектура.</strong> П'ять шарів і фабрика для програми на три кнопки.</li>
+<li><strong>Сервіс-бог.</strong> Один клас на 2000 рядків, який робить геть усе.</li>
+<li><strong>Дірявий репозиторій.</strong> Він повертає рядки таблиці або приймає шматки SQL, тож база все одно просочується назовні.</li>
+<li><strong>Анемічний домен.</strong> Сутності містять лише поля, а правила розкидані по сервісах.</li>
+<li><strong>Порт заради порту.</strong> Реалізація одна, другої не буде, і в тестах заміна теж не потрібна.</li>
+</ul>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Чиста архітектура</strong> — <a href="https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html" target="_blank" rel="noopener">blog.cleancoder.com</a><small>Першоджерело, коротка стаття автора</small></li>
+<li><strong>Чиста архітектура, простіше</strong> — <a href="https://www.geeksforgeeks.org/system-design/complete-guide-to-clean-architecture/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Шари й приклади</small></li>
+<li><strong>DDD</strong> — <a href="https://www.geeksforgeeks.org/system-design/domain-driven-design-ddd/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Огляд понять</small></li>
+<li><strong>Обмежений контекст</strong> — <a href="https://martinfowler.com/bliki/BoundedContext.html" target="_blank" rel="noopener">Martin Fowler</a><small>Найважливіша ідея DDD на одній сторінці</small></li>
+<li><strong>Репозиторій</strong> — <a href="https://www.geeksforgeeks.org/system-design/repository-design-pattern/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Навіщо потрібен, з прикладом</small></li>
+<li><strong>Шар сервісів</strong> — <a href="https://martinfowler.com/eaaCatalog/serviceLayer.html" target="_blank" rel="noopener">Martin Fowler</a><small>Коротке визначення зі схемою</small></li>
+<li><strong>Гексагональна</strong> — <a href="https://www.geeksforgeeks.org/system-design/hexagonal-architecture-system-design/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Порти й адаптери</small></li>
+<li><strong>Впровадження залежностей</strong> — <a href="https://www.geeksforgeeks.org/system-design/dependency-injectiondi-design-pattern/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Способи передати залежність</small></li>
+<li><strong>SOLID</strong> — <a href="https://www.geeksforgeeks.org/system-design/solid-principle-in-programming-understand-with-real-life-examples/" target="_blank" rel="noopener">GeeksforGeeks</a><small>П'ять принципів із життєвими прикладами</small></li>
+<li><strong>Моноліт чи мікросервіси</strong> — <a href="https://martinfowler.com/bliki/MonolithFirst.html" target="_blank" rel="noopener">Martin Fowler</a><small>Чому варто починати з моноліту</small></li>
+<li><strong>Патерни</strong> — <a href="https://refactoring.guru/uk/design-patterns" target="_blank" rel="noopener">refactoring.guru</a> <span class="lang">укр</span><small>Фабрика, адаптер та інші, з малюнками</small></li>
+<li><strong>Усе це на Python</strong> — <a href="https://www.cosmicpython.com/book/preface" target="_blank" rel="noopener">cosmicpython.com</a><small>Безкоштовна книжка; найкраще продовження цього модуля</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<p>Зробиш окремий маленький облік заявок. Він навмисно крихітний: видно саме будову, а не деталі. Штучного інтелекту тут немає. Створи в корені проєкту папки <code>incidents</code> і <code>tests</code>, а в <code>incidents</code> — порожній файл <code>__init__.py</code>.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Домен: правила без техніки</h4>
+<pre data-file="incidents/domain.py"><code>"""Домен: що таке заявка і які правила для неї діють. Жодних баз, файлів, print і бібліотек."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import Enum
+
+
+class Priority(Enum):
+    """Об'єкт-значення: пріоритет і скільки годин дається на розв'язання."""
+    LOW = 72
+    NORMAL = 24
+    HIGH = 4
+
+    @property
+    def deadline(self) -&gt; timedelta:
+        return timedelta(hours=self.value)
+
+
+class RuleError(Exception):
+    """Порушено правило предметної області."""
+
+
+@dataclass
+class Incident:
+    """Сутність: заявка. Дві заявки з однаковим текстом — різні, бо мають різні id."""
+    place: str
+    text: str
+    priority: Priority
+    created: datetime
+    id: int | None = None                 # з'являється, коли заявку збережено
+    closed: datetime | None = None
+    resolution: str = ""
+
+    def __post_init__(self):
+        if not self.text.strip():
+            raise RuleError("Заявка не може бути порожньою")
+
+    def is_overdue(self, now: datetime) -&gt; bool:
+        return self.closed is None and now &gt; self.created + self.priority.deadline
+
+    def close(self, resolution: str, now: datetime) -&gt; None:
+        if self.closed:
+            raise RuleError("Заявку вже закрито")
+        if not resolution.strip():
+            raise RuleError("Щоб закрити заявку, опиши, що зроблено")
+        self.closed, self.resolution = now, resolution</code></pre>
+<details class="code-box" id="code-incidents-domain-py"><summary>🧩 Розбір коду: Домен: заявка та її правила</summary>
+<p><strong>Як виконується:</strong> Нічого не запускає саме. Об'єкт <code>Incident</code> перевіряє себе під час створення і в кожному методі, а порушення правила перетворює на <code>RuleError</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>Priority</code></td><td>Перелік пріоритетів; число — скільки годин дано на розв'язання</td><td><code>LOW</code>, <code>NORMAL</code>, <code>HIGH</code> — 72, 24 і 4 години</td></tr>
+<tr><td><code>deadline</code></td><td>Перетворює години на проміжок часу, який можна додати до дати</td><td>—</td></tr>
+<tr><td><code>RuleError</code></td><td>Власний тип помилки: інтерфейс відрізнить порушене правило від збою програми</td><td>—</td></tr>
+<tr><td><code>Incident</code></td><td>Заявка: місце, текст, пріоритет, дати, номер</td><td><code>id</code> — порожній до збереження; <code>closed</code> — порожній, поки заявка відкрита</td></tr>
+<tr><td><code>__post_init__()</code></td><td>Виконується відразу після створення й не пускає порожній текст</td><td>—</td></tr>
+<tr><td><code>is_overdue()</code></td><td>Чи минув строк; закрита заявка простроченою не буває</td><td><code>now</code> — поточний час, його передають ззовні</td></tr>
+<tr><td><code>close()</code></td><td>Перевіряє два правила і лише тоді змінює заявку</td><td><code>resolution</code> — що зроблено, обов'язково; <code>now</code> — час закриття</td></tr>
+</table></div>
+</details>
+<p>Глянь на імпорти: лише стандартна бібліотека, ані бази, ані <code>print()</code>. Правило «не закривати двічі» живе в самій заявці, тому його не обійде жоден інтерфейс, що викликає <code>close()</code>.</p>
+<div class="done-criteria">ти можеш назвати всі чотири правила цього файлу, не дивлячись у нього: порожній текст, строк, повторне закриття, закриття без пояснення.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Репозиторій: один порт, два адаптери</h4>
+<pre data-file="incidents/repository.py"><code>"""Репозиторій: де лежать заявки. Решта програми знає лише методи add, get, save, list_open."""
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from typing import Protocol
+
+from incidents.domain import Incident, Priority
+
+
+class IncidentRepository(Protocol):
+    """Порт (інтерфейс): що вміє сховище. Як саме — вирішує реалізація."""
+    def add(self, incident: Incident) -&gt; Incident: ...
+    def get(self, incident_id: int) -&gt; Incident | None: ...
+    def save(self, incident: Incident) -&gt; None: ...
+    def list_open(self) -&gt; list[Incident]: ...
+
+
+class MemoryRepository:
+    """Реалізація для тестів: звичайний словник."""
+
+    def __init__(self):
+        self._items: dict[int, Incident] = {}
+
+    def add(self, incident: Incident) -&gt; Incident:
+        incident.id = len(self._items) + 1
+        self._items[incident.id] = incident
+        return incident
+
+    def get(self, incident_id: int) -&gt; Incident | None:
+        return self._items.get(incident_id)
+
+    def save(self, incident: Incident) -&gt; None:
+        self._items[incident.id] = incident
+
+    def list_open(self) -&gt; list[Incident]:
+        return [i for i in self._items.values() if i.closed is None]
+
+
+class SqliteRepository:
+    """Реалізація для роботи: SQL живе лише тут."""
+
+    def __init__(self, path: str | Path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._con = sqlite3.connect(path)
+        self._con.execute("""CREATE TABLE IF NOT EXISTS incidents (
+            id INTEGER PRIMARY KEY, place TEXT, text TEXT, priority TEXT,
+            created TEXT, closed TEXT, resolution TEXT)""")
+
+    def add(self, incident: Incident) -&gt; Incident:
+        with self._con:
+            cur = self._con.execute(
+                "INSERT INTO incidents (place, text, priority, created, closed, resolution) VALUES (?,?,?,?,?,?)",
+                self._to_row(incident))
+        incident.id = cur.lastrowid
+        return incident
+
+    def get(self, incident_id: int) -&gt; Incident | None:
+        row = self._con.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+        return self._from_row(row) if row else None
+
+    def save(self, incident: Incident) -&gt; None:
+        with self._con:
+            self._con.execute("""UPDATE incidents SET place = ?, text = ?, priority = ?, created = ?,
+                                 closed = ?, resolution = ? WHERE id = ?""", (*self._to_row(incident), incident.id))
+
+    def list_open(self) -&gt; list[Incident]:
+        rows = self._con.execute("SELECT * FROM incidents WHERE closed IS NULL ORDER BY created")
+        return [self._from_row(r) for r in rows]
+
+    @staticmethod
+    def _to_row(i: Incident) -&gt; tuple:
+        return (i.place, i.text, i.priority.name, i.created.isoformat(),
+                i.closed.isoformat() if i.closed else None, i.resolution)
+
+    @staticmethod
+    def _from_row(row: tuple) -&gt; Incident:
+        id_, place, text, priority, created, closed, resolution = row
+        return Incident(place, text, Priority[priority], datetime.fromisoformat(created), id_,
+                        datetime.fromisoformat(closed) if closed else None, resolution)</code></pre>
+<details class="code-box" id="code-incidents-repository-py"><summary>🧩 Розбір коду: Репозиторій: порт і два адаптери</summary>
+<p><strong>Як виконується:</strong> Сервіс викликає <code>add()</code>, <code>get()</code>, <code>save()</code> або <code>list_open()</code>. Який клас відповість, вирішено під час запуску програми.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>IncidentRepository(Protocol)</code></td><td>Порт: перелік методів без реалізації</td><td>Три крапки в тілі означають «тут коду немає»</td></tr>
+<tr><td><code>MemoryRepository</code></td><td>Тримає заявки у словнику; зникають, коли програма закінчилася</td><td>—</td></tr>
+<tr><td><code>SqliteRepository</code></td><td>Створює папку й таблицю, якщо їх немає, і виконує SQL</td><td><code>path</code> — файл бази; у тестах він тимчасовий</td></tr>
+<tr><td><code>with self._con</code></td><td>Зберігає зміни, а якщо сталася помилка — скасовує</td><td>—</td></tr>
+<tr><td><code>save()</code></td><td>Оновлює всі поля наявної заявки</td><td><code>incident</code> — заявка, в якої вже є <code>id</code></td></tr>
+<tr><td><code>_to_row()</code>, <code>_from_row()</code></td><td>Перекладають об'єкт у рядок таблиці й назад. Про колонки знає лише цей клас</td><td>—</td></tr>
+</table></div>
+</details>
+<p><code>Protocol</code> описує, які методи мають бути. Класи нижче від нього не успадковуються: досить, що методи збігаються.</p>
+<div class="done-criteria">ти можеш пояснити, чому в жодному іншому файлі пакета немає слова <code>SELECT</code>.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Сервіс та інтерфейс</h4>
+<pre data-file="incidents/service.py"><code>"""Сервіс: що користувач може зробити. Керує кроками, а правила питає в домену."""
+from collections.abc import Callable
+from datetime import datetime
+
+from incidents.domain import Incident, Priority, RuleError
+from incidents.repository import IncidentRepository
+
+
+class IncidentService:
+    def __init__(self, repo: IncidentRepository, now: Callable[[], datetime] = datetime.now):
+        self._repo = repo                 # залежності передають ззовні: це і є dependency injection
+        self._now = now
+
+    def report(self, place: str, text: str, priority: Priority = Priority.NORMAL) -&gt; Incident:
+        """Сценарій «зареєструвати заявку»."""
+        return self._repo.add(Incident(place, text, priority, created=self._now()))
+
+    def close(self, incident_id: int, resolution: str) -&gt; Incident:
+        """Сценарій «закрити заявку»: знайти → застосувати правило → зберегти."""
+        incident = self._repo.get(incident_id)
+        if incident is None:
+            raise RuleError(f"Немає заявки №{incident_id}")
+        incident.close(resolution, self._now())
+        self._repo.save(incident)
+        return incident
+
+    def overdue(self) -&gt; list[Incident]:
+        """Сценарій «показати прострочені»."""
+        return [i for i in self._repo.list_open() if i.is_overdue(self._now())]
+
+    def list_open(self) -&gt; list[Incident]:
+        return self._repo.list_open()</code></pre>
+<details class="code-box" id="code-incidents-service-py"><summary>🧩 Розбір коду: Сервіс: сценарії користувача</summary>
+<p><strong>Як виконується:</strong> <code>close()</code>: <code>get()</code> знаходить заявку → <code>incident.close()</code> застосовує правила → <code>save()</code> записує результат.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>__init__()</code></td><td>Запам'ятовує те, що отримав ззовні, і нічого не створює сам</td><td><code>repo</code> — будь-яке сховище з потрібними методами; <code>now</code> — функція, що повертає час</td></tr>
+<tr><td><code>report()</code></td><td>Створює заявку й передає репозиторію</td><td><code>priority</code> — типово <code>NORMAL</code></td></tr>
+<tr><td><code>close()</code></td><td>Закриває заявку; якщо номера немає, повідомляє про це</td><td><code>incident_id</code>, <code>resolution</code></td></tr>
+<tr><td><code>overdue()</code></td><td>Бере відкриті заявки й питає кожну, чи вона прострочена</td><td>—</td></tr>
+</table></div>
+</details>
+<pre data-file="incidents/cli.py"><code>"""Інтерфейс: командний рядок. Розбирає ввід, викликає сервіс, друкує результат.
+
+    python -m incidents.cli add Садова "Немає води" --priority high
+    python -m incidents.cli list
+    python -m incidents.cli close 1 "Замінили трубу"
+"""
+import argparse
+import sys
+
+from incidents.domain import Priority, RuleError
+from incidents.repository import SqliteRepository
+from incidents.service import IncidentService
+
+
+def build_service() -&gt; IncidentService:
+    """Єдине місце, де вибираємо справжні реалізації (composition root)."""
+    return IncidentService(SqliteRepository("storage/incidents.db"))
+
+
+def main() -&gt; None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("add")
+    add.add_argument("place")
+    add.add_argument("text")
+    add.add_argument("--priority", choices=[p.name.lower() for p in Priority], default="normal")
+    commands.add_parser("list")
+    close = commands.add_parser("close")
+    close.add_argument("id", type=int)
+    close.add_argument("resolution")
+    args = parser.parse_args()
+
+    service = build_service()
+    try:
+        if args.command == "add":
+            print(f"✅ Заявка №{service.report(args.place, args.text, Priority[args.priority.upper()]).id}")
+        elif args.command == "close":
+            print(f"✅ Закрито №{service.close(args.id, args.resolution).id}")
+        else:
+            late = {i.id for i in service.overdue()}
+            for i in service.list_open():
+                print(f"№{i.id} {i.place}: {i.text} [{i.priority.name.lower()}]{' ⏰ прострочено' if i.id in late else ''}")
+    except RuleError as e:
+        raise SystemExit(f"❌ {e}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<details class="code-box" id="code-incidents-cli-py"><summary>🧩 Розбір коду: Командний рядок</summary>
+<p><strong>Як виконується:</strong> <code>main()</code> розбирає команду → <code>build_service()</code> збирає програму → викликається один метод сервісу → результат друкується.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>build_service()</code></td><td>Єдине місце, де вибрано справжню базу</td><td>Шлях <code>storage/incidents.db</code></td></tr>
+<tr><td><code>add_subparsers()</code></td><td>Окремі команди <code>add</code>, <code>list</code>, <code>close</code> зі своїми параметрами</td><td><code>required=True</code> — без команди покаже підказку</td></tr>
+<tr><td><code>--priority</code></td><td>Пріоритет нової заявки</td><td><code>low</code>, <code>normal</code>, <code>high</code>; варіанти взято з <code>Priority</code></td></tr>
+<tr><td><code>except RuleError</code></td><td>Порушене правило показує одним рядком, а не довгим звітом про помилку</td><td>—</td></tr>
+</table></div>
+</details>
+<p>Запусти команди по черзі:</p>
+<pre><code>python -m incidents.cli add Садова "Немає води" --priority high
+python -m incidents.cli add Вербівка "Яма на дорозі"
+python -m incidents.cli list
+python -m incidents.cli close 1 "Замінили трубу"
+python -m incidents.cli close 1 "ще раз"</code></pre>
+<details class="out-box"><summary>🖥️ Що побачиш <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">✅ Заявка №1
+✅ Заявка №2
+№1 Садова: Немає води [high]
+№2 Вербівка: Яма на дорозі [normal]
+✅ Закрито №1
+❌ Заявку вже закрито</pre></details>
+<div class="done-criteria">повторне закриття відхилено, хоча в <code>cli.py</code> немає жодної перевірки на це.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Тести: навіщо все це було</h4>
+<p>Встанови <code>pytest</code>: <code>pip install pytest</code>, потім <code>pip freeze > requirements.txt</code>.</p>
+<pre data-file="tests/test_incidents.py"><code>"""Запуск з кореня проєкту: python -m pytest tests -q"""
+from datetime import datetime, timedelta
+
+import pytest
+
+from incidents.domain import Priority, RuleError
+from incidents.repository import MemoryRepository, SqliteRepository
+from incidents.service import IncidentService
+
+START = datetime(2026, 12, 7, 9, 0)
+
+
+class Clock:
+    """Годинник, який переводимо вручну: не чекати ж у тесті 4 години."""
+    now = START
+
+    def __call__(self) -&gt; datetime:
+        return self.now
+
+
+@pytest.fixture(params=["memory", "sqlite"])
+def setup(request, tmp_path):
+    """Кожен тест виконується двічі: з пам'яттю і зі справжньою базою."""
+    repo = MemoryRepository() if request.param == "memory" else SqliteRepository(tmp_path / "test.db")
+    clock = Clock()
+    return IncidentService(repo, clock), clock
+
+
+def test_high_priority_becomes_overdue_after_4_hours(setup):
+    service, clock = setup
+    service.report("Садова", "Немає води", Priority.HIGH)
+    clock.now = START + timedelta(hours=4)
+    assert service.overdue() == []
+    clock.now = START + timedelta(hours=4, minutes=1)
+    assert len(service.overdue()) == 1
+
+
+def test_closed_incident_disappears_from_open(setup):
+    service, _ = setup
+    incident = service.report("Садова", "Немає води")
+    service.close(incident.id, "Замінили трубу")
+    assert service.list_open() == []
+
+
+def test_cannot_close_without_resolution(setup):
+    service, _ = setup
+    incident = service.report("Садова", "Немає води")
+    with pytest.raises(RuleError):
+        service.close(incident.id, "  ")
+    assert len(service.list_open()) == 1
+
+
+def test_cannot_close_twice(setup):
+    service, _ = setup
+    incident = service.report("Садова", "Немає води")
+    service.close(incident.id, "Замінили трубу")
+    with pytest.raises(RuleError):
+        service.close(incident.id, "Ще раз")</code></pre>
+<details class="code-box" id="code-tests-test_incidents-py"><summary>🧩 Розбір коду: Тести сервісу</summary>
+<p><strong>Як виконується:</strong> <code>pytest</code> знаходить функції <code>test_…</code>, для кожної готує <code>setup</code> і виконує її двічі: з пам'яттю і з SQLite.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>Clock</code></td><td>Годинник, стрілки якого пересуває тест</td><td><code>START</code> — початковий час</td></tr>
+<tr><td><code>setup()</code></td><td>Фікстура: збирає сервіс перед кожним тестом</td><td><code>params</code> — для яких сховищ повторити; <code>tmp_path</code> — тимчасова папка від <code>pytest</code></td></tr>
+<tr><td><code>assert</code></td><td>Умова, яка має бути правдою; інакше тест не пройдено</td><td>—</td></tr>
+<tr><td><code>pytest.raises()</code></td><td>Тест пройдено лише тоді, коли всередині сталася ця помилка</td><td><code>RuleError</code> — яку саме помилку чекаємо</td></tr>
+</table></div>
+</details>
+<pre><code>python -m pytest tests -q</code></pre>
+<details class="out-box"><summary>🖥️ Що побачиш <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">........                                                                 [100%]
+8 passed in 0.18s</pre></details>
+<p>Тестів чотири, а пройшло вісім: кожен виконано з пам'яттю і з SQLite. «Чотири години» минули миттєво, бо годинник передали ззовні. Це й дає впровадження залежностей.</p>
+<p>Тепер зламай правило: у <code>domain.py</code> закоментуй перевірку <code>if self.closed</code> разом з рядком під нею і запусти тести ще раз. Потім поверни, як було.</p>
+<div class="done-criteria">зі зламаним правилом не проходить <code>test_cannot_close_twice</code>, після виправлення знову 8 passed.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Розклади на шари власний код</h4>
+<p>Візьми <code>app/ui.py</code> з модуля 17. Біля кожного блоку познач коментарем: інтерфейс, сценарій, правило чи дані. Знайди хоча б один рядок, який лежить не у своєму шарі, і запиши в <code>docs/decisions.md</code>, чи варто його переносити й чому. Відповідь «не варто» теж правильна, якщо є причина.</p>
+<div class="done-criteria">у файлі рішень є запис з причиною.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Третій адаптер або другий інтерфейс</h4>
+<p>Вибери одне:</p>
+<ul>
+<li><code>JsonRepository</code>, що зберігає заявки у файл JSON. Додай його до <code>params</code> у фікстурі — і всі тести перевірять його безплатно;</li>
+<li>API на FastAPI з адресами <code>POST /incidents</code> і <code>POST /incidents/{id}/close</code>, що викликає той самий <code>IncidentService</code>.</li>
+</ul>
+<div class="done-criteria"><code>domain.py</code> і <code>service.py</code> не змінилися жодним рядком.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Де має жити правило «закриту заявку не можна закрити вдруге»?","options":["У кнопці вебінтерфейсу","У запиті SQL","У домені, в методі сутності","У файлі налаштувань"],"a":2,"why":"Тоді його не обійде жоден інтерфейс, а перевірити його можна без бази."},
+{"q":"Що робить репозиторій?","options":["Зберігає й дістає об'єкти, приховуючи, де вони лежать","Зберігає історію коду","Вирішує, чи можна закрити заявку","Показує дані користувачу"],"a":0,"why":"Історія коду — це репозиторій Git, зовсім інше поняття з тією самою назвою."},
+{"q":"Який імпорт порушує правило залежностей чистої архітектури?","options":["service.py імпортує domain.py","repository.py імпортує domain.py","cli.py імпортує service.py","domain.py імпортує sqlite3"],"a":3,"why":"Домен — внутрішнє коло, про базу він знати не повинен."},
+{"q":"Навіщо IncidentService отримує now ззовні, а не викликає datetime.now() сам?","options":["Так швидше","Щоб у тесті підставити свій час","Цього вимагає SQLite","Щоб не імпортувати datetime"],"a":1,"why":"Інакше перевірка прострочення вимагала б чекати чотири години."},
+{"q":"Що найточніше описує DDD?","options":["Набір папок domain, services, repositories","Бібліотека для Python","Підхід, за якого модель у коді будують навколо предметної області та її мови","Інша назва мікросервісів"],"a":2,"why":"Папки можуть бути будь-якими. Важливі спільна мова, межі контекстів і правила в моделі."},
+{"q":"Одна людина пише внутрішній інструмент. Що радити?","options":["Простий моноліт, поділений на шари","Мікросервіси, щоб був запас на майбутнє","CQRS і чергу подій","Один файл на всю програму, хай скільки в ній рядків"],"a":0,"why":"Мікросервіси додають мережу, розгортання й нагляд, а користі для однієї людини майже немає."},
+{"q":"В analyst є «факт», у journal — «подія», моделі різні. Як це зветься в DDD?","options":["Дублювання, яке треба усунути","Анемічний домен","Адаптер","Різні обмежені контексти"],"a":3,"why":"У кожному контексті слово має своє значення. Спільна модель на все заплутала б обидві програми."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

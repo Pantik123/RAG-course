@@ -81,6 +81,18 @@ Fact.model_validate_json('{"topic": ...}')  # → перевірений об'є
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Витяг інформації</strong> — <a href="https://www.geeksforgeeks.org/nlp/information-extraction-in-nlp/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Загальна назва цього завдання і його різновиди</small></li>
+<li><strong>Назви в тексті (NER)</strong> — <a href="https://www.geeksforgeeks.org/nlp/named-entity-recognition/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Класичний підхід, без LLM</small></li>
+<li><strong>Pydantic</strong> — <a href="https://pydantic.dev/docs/validation/latest/concepts/models/" target="_blank" rel="noopener">pydantic.dev</a><small>Моделі, типи, перевірки</small></li>
+<li><strong>JSON Schema</strong> — <a href="https://json-schema.org/learn/getting-started-step-by-step" target="_blank" rel="noopener">json-schema.org</a><small>Формат, у якому модель отримує структуру</small></li>
+<li><strong>JSON від Ollama</strong> — <a href="https://docs.ollama.com/capabilities/structured-outputs" target="_blank" rel="noopener">Ollama</a><small>Як працює параметр <code>format</code></small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <p>Перевір, що Pydantic встановлено: <code>pip install pydantic</code> (зазвичай вже є разом з chromadb).</p>
 <div class="practice"><ul>
@@ -112,6 +124,14 @@ CONCLUSION_PROMPT = """Нижче — структуровані факти пр
 
 ФАКТИ:
 {facts}"""</code></pre>
+<details class="code-box" id="code-analyst-prompts-py"><summary>🧩 Розбір коду: Промпти для фактів і висновку</summary>
+<p><strong>Як виконується:</strong> Перший використовує <code>extract_facts()</code>, другий — <code>conclude()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>EXTRACT_PROMPT</code></td><td>Пояснює, що таке один факт і як заповнити кожне поле</td><td><code>{date}</code>, <code>{source}</code>, <code>{text}</code> — документ</td></tr>
+<tr><td><code>CONCLUSION_PROMPT</code></td><td>Будує висновок з фактів, а не з сирого тексту</td><td><code>{facts}</code> — факти в JSON; <code>{stats}</code> — статистика, порахована кодом</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Рядки промпта: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
@@ -250,6 +270,18 @@ if __name__ == "__main__":
     print(f"\n🧭 Загальна оцінка: {c.overall}\n{c.summary}")
     print("\n⚠️ Ризики:", *[f"  - {r}" for r in c.key_risks], sep="\n")
     print("\n✅ Рекомендації:", *[f"  - {r}" for r in c.recommendations], sep="\n")</code></pre>
+<details class="code-box" id="code-analyst-extract-py"><summary>🧩 Розбір коду: Текст → факти → висновок</summary>
+<p><strong>Як виконується:</strong> <code>get_snapshot()</code>: є кеш? узяти : <code>load_reports()</code> → <code>extract_facts()</code> для кожного → зберегти. Потім <code>conclude()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>Fact</code>, <code>FactList</code>, <code>Conclusion</code></td><td>Опис полів. З них Pydantic робить схему для моделі й перевіряє відповідь</td><td><code>Literal</code> — лише дозволені значення; <code>Field(description=…)</code> — підказка моделі</td></tr>
+<tr><td><code>_ask_model()</code></td><td>Питає модель, перевіряє JSON, а в разі помилки питає ще раз і показує, що не так</td><td><code>retries</code> — скільки повторів; <code>model</code> — клас очікуваної відповіді</td></tr>
+<tr><td><code>extract_facts()</code></td><td>Факти одного документа; додає дату, джерело й позначку <code>verified</code></td><td><code>verified</code> — чи початок цитати справді є в тексті</td></tr>
+<tr><td><code>get_snapshot()</code></td><td>Усі факти за дату з кешем у <code>storage/facts</code></td><td><code>refresh</code> — ігнорувати кеш</td></tr>
+<tr><td><code>stats()</code></td><td>Рахує факти за рівнем і темами. Рахує код, а не модель</td><td>—</td></tr>
+<tr><td><code>conclude()</code></td><td>Передає моделі факти і статистику, отримує оцінку, ризики, рекомендації</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.extract 2026-12-09</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">  витягую факти: economy.txt ...
@@ -340,6 +372,14 @@ def quote_coverage(quote: str, text: str) -&gt; float:
 def quote_ok(quote: str, text: str, threshold: float = QUOTE_THRESHOLD) -&gt; bool:
     """Цитата справжня: майже вся є в тексті й не містить чужих чисел."""
     return not unsupported_numbers(quote, text) and quote_coverage(quote, text) &gt;= threshold</code></pre>
+<details class="code-box" id="code-analyst-checks-py"><summary>🧩 Розбір коду: Перевірка цитат</summary>
+<p><strong>Як виконується:</strong> Додається до <code>checks.py</code>. Рахує, яка частина цитати справді є в тексті.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>quote_coverage()</code></td><td>Частка символів цитати, які йдуть у тексті тим самим порядком</td><td><code>MIN_BLOCK</code> — коротші збіги вважаємо випадковими</td></tr>
+<tr><td><code>quote_ok()</code></td><td>Остаточне рішення: усі числа справжні й збіг достатній</td><td><code>threshold</code> — потрібна частка; менше значення пробачає більше</td></tr>
+</table></div>
+</details>
 <p>Порівняй обидві перевірки на п'яти цитатах:</p>
 <pre data-file="playground/13_evidence.py"><code>"""Порівняння двох перевірок цитат: простої (з extract.py) і суворої (checks.quote_ok)."""
 import sys, pathlib
@@ -362,6 +402,15 @@ for name, quote in quotes.items():
     simple = "✓" if _norm(quote)[:60] in _norm(text) else "?"
     strict = "✓" if quote_ok(quote, text) else "?"
     print(f"{name:&lt;17} {simple:&lt;7} {strict:&lt;7} {quote_coverage(quote, text):.2f}")</code></pre>
+<details class="code-box" id="code-playground-13_evidence-py"><summary>🧩 Розбір коду: Дві перевірки цитат поруч</summary>
+<p><strong>Як виконується:</strong> П'ять цитат різної правдивості проходять просту й сувору перевірку.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>quotes</code></td><td>Набір прикладів: від дослівної до вигаданої</td><td>Додай свої</td></tr>
+<tr><td><code>simple</code></td><td>Перевірка з <code>extract.py</code>: чи є в тексті перші 60 символів</td><td>Не помічає вигаданого кінця</td></tr>
+<tr><td><code>strict</code></td><td><code>quote_ok()</code>: звіряє числа й частку збігу</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/13_evidence.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">цитата            проста  сувора  збіг

@@ -6,6 +6,7 @@ const LEVELS = {
   2: { name: "Рівень 2 · Середній", short: "Середній" },
   3: { name: "Рівень 3 · Просунутий", short: "Просунутий" },
   4: { name: "Фінал", short: "Фінал" },
+  5: { name: "Проєкт 1 · Журнал подій", short: "Проєкт 1" },
 };
 
 const COURSE = [
@@ -26,7 +27,15 @@ const COURSE = [
   { id: "m15", level: 3, title: "Аналіз змін: сьогодні vs тиждень тому", time: "3–4 год", result: "analyst/compare.py" },
   { id: "m16", level: 3, title: "Якість: гібридний пошук та оцінювання", time: "3 год", result: "retrieval.py, eval/" },
   { id: "m17", level: 3, title: "Продукт: API, веб-інтерфейс, безпека", time: "3–4 год", result: "app/api.py, app/ui.py" },
+  { id: "m18", level: 3, title: "Вибір стеку та архітектури. Друга модель через OpenAI API", time: "2–3 год", result: "llm.py, docs/decisions.md" },
+  { id: "m19", level: 3, title: "Архітектура коду: сервіс, репозиторій, чиста архітектура, DDD", time: "3 год", result: "incidents/, tests/" },
   { id: "final", level: 4, title: "Фінальний проєкт «Аналітик обстановки»", time: "1–2 тижні", result: "готовий продукт" },
+  { id: "p1", level: 5, title: "Задача, профілі та база записів", time: "3 год", result: "journal/db.py, importer.py" },
+  { id: "p2", level: 5, title: "Аудіо → текст → перевірка → база", time: "2–3 год", result: "journal/audio.py" },
+  { id: "p3", level: 5, title: "Сеанси й підрахунки", time: "2 год", result: "sessions.py, stats.py" },
+  { id: "p4", level: 5, title: "Події: правила проти LLM", time: "3–4 год", result: "events.py, check.py" },
+  { id: "p5", level: 5, title: "Зміни за тиждень і щоденне зведення", time: "3 год", result: "changes.py, digest.py" },
+  { id: "p6", level: 5, title: "Питання, інтерфейс і щоденний запуск", time: "4 год", result: "готова програма" },
 ];
 
 const STORE_KEY = "rag-course-progress-v1";
@@ -39,6 +48,8 @@ state.tasks = state.tasks || {};
 
 const ROOT = document.body.dataset.root || "";
 const PAGE = document.body.dataset.page || "index";
+// номер у меню: 01…18, ★ для фіналу, П1…П6 для кроків проєкту
+const numOf = (m, i) => (m.id === "final" ? "★" : m.id[0] === "p" ? "П" + m.id.slice(1) : String(i + 1).padStart(2, "0"));
 const hrefFor = (id) => (id === "index" ? ROOT + "index.html" : ROOT + "modules/" + id + ".html");
 
 function progressPct() {
@@ -53,12 +64,13 @@ function buildSidebar() {
   const p = progressPct();
   let html = `<a class="brand" href="${hrefFor("index")}">🧭 RAG-курс<small>Від нуля до «Аналітика обстановки»</small></a>
     <div class="progress-mini">Пройдено ${p.n} з ${p.total} (${p.pct}%)<div class="bar"><span style="width:${p.pct}%"></span></div></div>
-    <a class="nav-item ${PAGE === "index" ? "active" : ""}" href="${hrefFor("index")}"><span class="st">🗺️</span><span>Роадмап і як навчатися</span></a>`;
+    <a class="nav-item ${PAGE === "index" ? "active" : ""}" href="${hrefFor("index")}"><span class="st">🗺️</span><span>Роадмап і як навчатися</span></a>
+    <a class="nav-item ${PAGE === "code" ? "active" : ""}" href="${hrefFor("code")}"><span class="st">🧩</span><span>Карта коду</span></a>`;
   let lvl = 0;
   COURSE.forEach((m, i) => {
     if (m.level !== lvl) { lvl = m.level; html += `<div class="nav-level l${lvl}">${LEVELS[lvl].name}</div>`; }
     const done = state.done[m.id];
-    const num = m.id === "final" ? "★" : String(i + 1).padStart(2, "0");
+    const num = numOf(m, i);
     html += `<a class="nav-item ${done ? "done" : ""} ${PAGE === m.id ? "active" : ""}" href="${hrefFor(m.id)}">
       <span class="st">${done ? "✔" : num}</span><span>${m.title}</span></a>`;
   });
@@ -78,7 +90,7 @@ function buildHeader() {
   el.innerHTML = `<span class="badge l${m.level}">${LEVELS[m.level].short}</span>
     <span class="badge time">⏱ ${m.time}</span>
     <span class="badge time">📦 Результат: ${m.result}</span>
-    <h1>${m.id === "final" ? "" : "Модуль " + (idx + 1) + ". "}${m.title}</h1>
+    <h1>${m.id === "final" ? "" : m.id[0] === "p" ? "Крок " + m.id.slice(1) + ". " : "Модуль " + (idx + 1) + ". "}${m.title}</h1>
     ${goals.length ? `<strong>Після модуля ти зможеш:</strong><ul class="goals">${goals.map((g) => `<li>${g}</li>`).join("")}</ul>` : ""}`;
   document.title = m.title + " · RAG-курс";
 }
@@ -204,16 +216,17 @@ function buildRoadmap() {
     2: "Ембедінги, векторна БД і повноцінний RAG, що відповідає на питання з посиланнями на джерела.",
     3: "Витяг фактів, довідки, аналіз змін у часі, оцінювання якості та готовий продукт з інтерфейсом.",
     4: "Збираєш усе в один продукт і доводиш до робочого стану на своїх даних.",
+    5: "Окрема програма з нуля за шість кроків: база записів, щоденне зведення, зміни за тиждень і відповіді на питання.",
   };
   let html = "";
-  [1, 2, 3, 4].forEach((lvl) => {
+  [1, 2, 3, 4, 5].forEach((lvl) => {
     html += `<div class="rm-level"><h3><span class="badge l${lvl}">${LEVELS[lvl].name}</span></h3><p>${desc[lvl]}</p>`;
     COURSE.forEach((m, i) => {
       if (m.level !== lvl) return;
       const done = state.done[m.id];
       const q = state.quiz[m.id];
       html += `<a class="rm-step ${done ? "done" : ""}" href="${hrefFor(m.id)}">
-        <span class="num">${m.id === "final" ? "★" : String(i + 1).padStart(2, "0")}</span>
+        <span class="num">${numOf(m, i)}</span>
         <span class="t">${m.title}<small>⏱ ${m.time} · 📦 <span class="artifact-tag">${m.result}</span></small></span>
         <span class="res">${done ? "✔ пройдено" : ""}${q ? ` · тест ${q.best}/${q.total}` : ""}</span></a>`;
     });
@@ -335,7 +348,14 @@ function buildChunkLab() {
   render();
 }
 
+/* Посилання з карти коду веде на згорнутий блок — розгортаємо його */
+function openLinkedDetails() {
+  const el = location.hash.startsWith("#code-") && document.getElementById(location.hash.slice(1));
+  if (el) { el.open = true; el.scrollIntoView(); }
+}
+window.addEventListener("hashchange", openLinkedDetails);
+
 document.addEventListener("DOMContentLoaded", () => {
   buildSamplingLab(); buildChunkLab();
-  buildSidebar(); buildHeader(); enhanceCode(); enhanceTasks(); buildQuiz(); buildFooter(); buildRoadmap(); buildToc();
+  buildSidebar(); buildHeader(); enhanceCode(); enhanceTasks(); buildQuiz(); buildFooter(); buildRoadmap(); buildToc(); openLinkedDetails();
 });

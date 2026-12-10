@@ -55,6 +55,16 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Підсумовування тексту</strong> — <a href="https://www.geeksforgeeks.org/nlp/text-summarization-in-nlp/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Витягти речення чи написати нові: два підходи</small></li>
+<li><strong>MapReduce</strong> — <a href="https://en.wikipedia.org/wiki/MapReduce" target="_blank" rel="noopener">Wikipedia</a><small>Звідки взялися назви map і reduce</small></li>
+<li><strong>Word</strong> — <a href="https://python-docx.readthedocs.io/en/latest/" target="_blank" rel="noopener">python-docx.readthedocs.io</a><small>Таблиці й стилі для власного шаблону</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Промпти довідок</h4>
@@ -92,6 +102,14 @@ TOPIC_BRIEF_PROMPT = """Склади тематичну ДОВІДКУ на те
 Розділ «Джерела» НЕ пиши.
 
 {context}"""</code></pre>
+<details class="code-box" id="code-analyst-prompts-py"><summary>🧩 Розбір коду: Промпти довідок</summary>
+<p><strong>Як виконується:</strong> Перший збирає довідку за день, другий — за темою.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>BRIEF_PROMPT</code></td><td>Сталий набір розділів, щоб усі довідки мали однаковий вигляд</td><td><code>{notes}</code> — тези документів; <code>{conclusion}</code> — висновок з модуля 13</td></tr>
+<tr><td><code>TOPIC_BRIEF_PROMPT</code></td><td>Розвиток однієї теми в часі</td><td><code>{topic}</code>, <code>{period}</code>, <code>{context}</code> — знайдені фрагменти</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Рядки промпта: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
@@ -219,6 +237,17 @@ if __name__ == "__main__":
         name = f"brief_{args.date}"
     print("\n" + text)
     print(f"\n💾 Збережено: {save(text, name, docx=args.docx)}")</code></pre>
+<details class="code-box" id="code-analyst-briefing-py"><summary>🧩 Розбір коду: Генерація довідок</summary>
+<p><strong>Як виконується:</strong> <code>make_brief()</code>: кожен документ → тези (MAP) → висновок → одна довідка (REDUCE) → джерела → <code>save()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>summarize_doc()</code></td><td>MAP: один документ стискає до тез</td><td><code>n=5</code> — кількість тез</td></tr>
+<tr><td><code>make_brief()</code></td><td>Довідка за день. Список джерел додає код, тому модель не може його вигадати</td><td><code>date</code> — день; <code>with_conclusion</code> — чи додавати висновок з фактів</td></tr>
+<tr><td><code>make_topic_brief()</code></td><td>Довідка за темою: спершу пошук, потім сортування за датою і текст</td><td><code>k</code> — скільки фрагментів; <code>date_from</code>, <code>date_to</code> — період</td></tr>
+<tr><td><code>sources_block()</code></td><td>Список використаних файлів без повторів</td><td>—</td></tr>
+<tr><td><code>save()</code>, <code>save_docx()</code></td><td>Зберігають Markdown і за потреби Word</td><td><code>docx</code> — чи робити Word</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.briefing 2026-12-09 --docx</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">  тези: economy.txt ...
@@ -329,6 +358,16 @@ for n in alien:
         if n in unsupported_numbers(line, sources, TOLERANCE, IGNORE_BELOW):
             print(f"    {n:g} ← {line.strip()}")
 sys.exit(1 if missing or alien else 0)</code></pre>
+<details class="code-box" id="code-playground-14_check-py"><summary>🧩 Розбір коду: Автоконтроль довідки</summary>
+<p><strong>Як виконується:</strong> Прочитати довідку і джерела → перевірити розділи, обсяг, числа → завершитися з кодом 0 або 1.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>SECTIONS</code></td><td>Розділи, які мають бути в довідці</td><td>—</td></tr>
+<tr><td><code>MAX_WORDS</code></td><td>Рекомендований обсяг; перевищення дає лише попередження</td><td>—</td></tr>
+<tr><td><code>unsupported_numbers()</code></td><td>Шукає числа без джерела</td><td><code>TOLERANCE</code> — пробачити округлення; <code>IGNORE_BELOW</code> — не чіпати дрібні</td></tr>
+<tr><td><code>sys.exit()</code></td><td>Код завершення: інша програма за ним зрозуміє, чи все гаразд</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/14_check.py storage/briefs/brief_2026-12-09.md 2026-12-09</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">Розділи:  ✅ усі на місці

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проєкт 1 · Крок 3 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="p3" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Об&#x27;єднувати окремі репліки в розмови (сеанси)|Підбирати паузу, яка розділяє розмови, за даними, а не навмання|Рахувати таблицю каналів, активність учасників і години за допомогою SQL|Пояснити, чому підрахунки не можна доручати LLM"></header>
+<div id="toc"></div>
+
+<p>Тепер у базі є окремі репліки. Але «чую вас добре» без попередньої фрази нічого не означає. На цьому кроці складемо з реплік розмови і порахуємо таблицю каналів: скільки разів, коли, хто.</p>
+
+<h2>1. Що таке сеанс</h2>
+<p><strong>Сеанс</strong> — це записи на одному каналі, між якими немає довгої паузи. Алгоритм простий: відсортувати записи за каналом і часом, іти підряд і починати новий сеанс, коли змінився канал або пауза перевищила <code>gap_minutes</code>.</p>
+<div class="example"><span class="label">📌 Приклад з паузою 10 хвилин</span>
+7.120: 10:00, 10:01, 10:03 — пауза 2 години — 12:05, 12:06 → <strong>два сеанси</strong>, 5 записів.</div>
+<p>Звідси важлива відмінність, про яку часто сперечаються у звітах:</p>
+<ul>
+<li><strong>«Скільки разів працювала частота»</strong> — це кількість сеансів (2);</li>
+<li><strong>«Скільки було записів»</strong> — це кількість реплік (5).</li>
+</ul>
+<p>Наша таблиця показує обидва числа. У зверненнях громадян кожен запис самостійний, тому там <code>gap_minutes=None</code> і ці числа збігаються.</p>
+
+<h2>2. Сеанс — це ще й добрий чанк</h2>
+<p>Згадай модуль 10: текст треба різати так, щоб шматок мав закінчений зміст. Для розмов межа вже є — це сеанс. Тому саме сеанс ми далі віддаємо моделі, шукаємо і цитуємо. Різати його за кількістю символів не треба.</p>
+
+<h2>3. Рахує SQL, а не LLM</h2>
+<p>LLM передбачає правдоподібний текст. Число «11» для неї не результат підрахунку, а ймовірний токен. На 5 записах вона вгадає, на 500 — помилиться і не попередить. SQL рахує всі рядки, дає однаковий результат щоразу і робить це за мілісекунди.</p>
+<div class="tip"><span class="label">💡 Правило проєкту</span>Код рахує, порівнює і визначає дати. LLM розуміє живу мову і формулює текст. Жодне число у зведенні не народжується в моделі.</div>
+
+<details class="pro-box"><summary>🔬 Поглиблено: чому номер сеансу — це id його першого запису</summary>
+<p>Сеанси ми щоразу перебудовуємо з нуля: так простіше, ніж вишукувати, що змінилося. Але події прив'язані до сеансів, і якби номери щоразу роздавалися заново, події «переїхали» б до чужих розмов. Номер першого запису не змінюється, тому зв'язок зберігається. А якщо до розмови додалися нові репліки, зміниться <code>text_hash</code>, і програма знатиме: цей сеанс треба проаналізувати ще раз.</p>
+<p>На 180 тисячах записів повна перебудова зайняла близько 6 секунд. Якщо колись цього буде забагато, перебудовуй лише останні кілька днів.</p>
+</details>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>GROUP BY</strong> — <a href="https://www.geeksforgeeks.org/sql/sql-group-by/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Підрахунок за групами</small></li>
+<li><strong>Віконні функції</strong> — <a href="https://sqlite.org/windowfunctions.html" target="_blank" rel="noopener">SQLite</a><small>Порівняння рядка із сусіднім прямо в SQL</small></li>
+<li><strong>План запиту</strong> — <a href="https://sqlite.org/eqp.html" target="_blank" rel="noopener">SQLite</a><small>Чи використовує запит індекс</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Сеанси</h4>
+<pre data-file="journal/sessions.py"><code>"""Групування записів у сеанси: розмова на одному каналі без довгої паузи.
+
+    python -m journal.sessions --profile ham
+"""
+import argparse
+import hashlib
+from datetime import datetime, timedelta
+
+from journal.db import connect
+from journal.profiles import Profile, get_profile
+
+
+def split(rows: list, gap_minutes: int | None) -&gt; list[list]:
+    """Записи (відсортовані за каналом і часом) → список сеансів."""
+    groups = []
+    for r in rows:
+        prev = groups[-1][-1] if groups else None
+        same = (gap_minutes is not None and prev is not None and prev["channel"] == r["channel"]
+                and datetime.fromisoformat(r["ts"]) - datetime.fromisoformat(prev["ts"])
+                &lt;= timedelta(minutes=gap_minutes))
+        if same:
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    return groups
+
+
+def rebuild(profile: Profile, con=None) -&gt; int:
+    """Перебудовує всі сеанси профілю. Повторний запуск дає той самий результат."""
+    con = con or connect()
+    rows = con.execute("SELECT * FROM records WHERE profile = ? ORDER BY channel, ts, id",
+                       (profile.key,)).fetchall()
+    groups = split(rows, profile.gap_minutes)
+    with con:
+        con.execute("DELETE FROM sessions WHERE profile = ?", (profile.key,))
+        for g in groups:
+            text = "\n".join(f"{r['sender'] or '?'}: {r['text']}" for r in g)
+            con.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                        (g[0]["id"], profile.key, g[0]["ts"], g[-1]["ts"], g[0]["channel"], len(g), text,
+                         hashlib.sha256(text.encode()).hexdigest()))
+            con.executemany("UPDATE records SET session_id = ? WHERE id = ?",
+                            [(g[0]["id"], r["id"]) for r in g])
+        # події сеансів, яких більше немає (два сеанси злилися після дозавантаження)
+        for table in ("events", "processed"):
+            con.execute(f"DELETE FROM {table} WHERE session_id NOT IN (SELECT id FROM sessions)")
+    return len(groups)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    profile = get_profile(parser.parse_args().profile)
+    con = connect()
+    print(f"{profile.title}: сеансів {rebuild(profile, con)}")
+    for s in con.execute("SELECT * FROM sessions WHERE profile = ? ORDER BY start LIMIT 2", (profile.key,)):
+        print(f"\n{s['start']} · {s['channel']} · записів {s['records']}\n{s['text']}")</code></pre>
+<details class="code-box" id="code-journal-sessions-py"><summary>🧩 Розбір коду: Записи → розмови</summary>
+<p><strong>Як виконується:</strong> <code>rebuild()</code>: узяти записи за каналом і часом → <code>split()</code> → переписати таблицю <code>sessions</code> → прибрати події розмов, яких більше немає.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>split()</code></td><td>Починає нову групу, коли змінився канал або пауза задовга</td><td><code>gap_minutes</code> — найдовша пауза в межах розмови; <code>None</code> — кожен запис окремо</td></tr>
+<tr><td><code>rebuild()</code></td><td>Перебудовує всі розмови профілю; повтор дає той самий результат</td><td><code>profile</code> — тема; <code>con</code> — з'єднання</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.sessions --profile ham
+python -m journal.sessions --profile rescue
+python -m journal.sessions --profile city</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: ham <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.sessions --profile ham</code></p>
+<pre class="out wide">Аматорський радіожурнал: сеансів 66
+
+2026-11-23 10:07:21 · 14.200 · записів 3
+US4DEMD: З Вербівки зараз глухо, проходження нема.
+UT1DEMB: Аналогічно, самі шуми.
+US4DEMD: Спробуємо ввечері.
+
+2026-11-23 10:39:07 · 145.500 · записів 3
+UT7DEMC: Доброго ранку! Я з Підгірного, вітаю колег.
+UR5DEMA: Вітаю, чую добре, як справи?
+UT7DEMC: Все в порядку, до зустрічі на частоті.</pre>
+
+<p>Для <code>rescue</code> має вийти 58 сеансів, для <code>city</code> — 93.</p>
+</details>
+<div class="done-criteria">кількість сеансів збігається, а повторний запуск її не змінює.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Підбери паузу за даними</h4>
+<p>Перевір, як кількість сеансів залежить від паузи:</p>
+<pre data-file="playground/p3_gap.py"><code>import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from journal.db import connect
+from journal.sessions import split
+
+for key in ("ham", "rescue"):
+    rows = connect().execute("SELECT * FROM records WHERE profile = ? ORDER BY channel, ts, id", (key,)).fetchall()
+    print(key, {f"{gap} хв": len(split(rows, gap)) for gap in (0, 1, 3, 10, 60, 600)})</code></pre>
+<details class="code-box" id="code-playground-p3_gap-py"><summary>🧩 Розбір коду: Підбір паузи</summary>
+<p><strong>Як виконується:</strong> Для двох тем рахує кількість розмов за різних пауз.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>split()</code></td><td>Та сама функція, що й у програмі, але без запису в базу</td><td><code>gap</code> — пауза в хвилинах, перебираємо шість значень</td></tr>
+</table></div>
+</details>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python playground/p3_gap.py</code></p>
+<pre class="out wide">ham {'0 хв': 181, '1 хв': 85, '3 хв': 66, '10 хв': 66, '60 хв': 63, '600 хв': 44}
+rescue {'0 хв': 118, '1 хв': 69, '3 хв': 58, '10 хв': 56, '60 хв': 45, '600 хв': 15}</pre>
+<p>Шукай «полицю»: проміжок значень, на якому число майже не змінюється. Там пауза між репліками вже менша за поріг, а пауза між розмовами — ще більша. Саме звідти беремо <code>gap_minutes</code>.</p>
+</details>
+<div class="done-criteria">ти можеш пояснити, чому для твоєї теми обрано саме таку паузу.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Статистика</h4>
+<pre data-file="journal/stats.py"><code>"""Підрахунки. Усе рахує SQL — жодної LLM.
+
+    python -m journal.stats --profile ham 2026-11-30 2026-12-06
+"""
+import argparse
+
+from journal.db import connect
+from journal.profiles import Profile, get_profile
+
+DAY_END = " 23:59:59"
+
+
+def channels(con, profile: Profile, start: str, end: str) -&gt; list[dict]:
+    """Таблиця каналів за період (обидві дати включно)."""
+    rows = con.execute("""
+        SELECT channel, COUNT(*) AS sessions, SUM(records) AS records,
+               COUNT(DISTINCT substr(start, 1, 10)) AS days, MIN(start) AS first, MAX(finish) AS last
+        FROM sessions WHERE profile = ? AND start BETWEEN ? AND ?
+        GROUP BY channel ORDER BY sessions DESC, channel""", (profile.key, start, end + DAY_END))
+    return [dict(r) for r in rows]
+
+
+def people(con, profile: Profile, start: str, end: str) -&gt; dict[str, int]:
+    """Хто виходив на зв'язок і в скількох сеансах."""
+    rows = con.execute("""
+        SELECT sender, COUNT(DISTINCT session_id) AS n FROM records
+        WHERE profile = ? AND ts BETWEEN ? AND ? AND sender != ''
+        GROUP BY sender ORDER BY n DESC, sender""", (profile.key, start, end + DAY_END))
+    return {r["sender"]: r["n"] for r in rows}
+
+
+def hours(con, profile: Profile, start: str, end: str) -&gt; dict[int, int]:
+    """Година доби → кількість сеансів."""
+    rows = con.execute("""
+        SELECT CAST(substr(start, 12, 2) AS INTEGER) AS h, COUNT(*) AS n FROM sessions
+        WHERE profile = ? AND start BETWEEN ? AND ? GROUP BY h ORDER BY h""",
+                       (profile.key, start, end + DAY_END))
+    return {r["h"]: r["n"] for r in rows}
+
+
+def days_with_data(con, profile: Profile, start: str, end: str) -&gt; int:
+    return con.execute("""SELECT COUNT(DISTINCT substr(ts, 1, 10)) FROM records
+                          WHERE profile = ? AND ts BETWEEN ? AND ?""",
+                       (profile.key, start, end + DAY_END)).fetchone()[0]
+
+
+def channel_table(profile: Profile, rows: list[dict], limit: int = 20) -&gt; str:
+    lines = [f"| {profile.channel_label} | Разів | Записів | Днів | Уперше | Востаннє |",
+             "|---|---|---|---|---|---|"]
+    lines += [f"| {r['channel']} | {r['sessions']} | {r['records']} | {r['days']} "
+              f"| {r['first'][:16]} | {r['last'][:16]} |" for r in rows[:limit]]
+    if len(rows) &gt; limit:
+        lines += ["", f"…і ще {len(rows) - limit}: повний перелік — у вкладці «Канали»."]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("start")
+    parser.add_argument("end")
+    parser.add_argument("--profile", required=True)
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    print(channel_table(profile, channels(con, profile, args.start, args.end)))
+    print("\nНайактивніші:", dict(list(people(con, profile, args.start, args.end).items())[:6]))
+    print("За годинами:", hours(con, profile, args.start, args.end))</code></pre>
+<details class="code-box" id="code-journal-stats-py"><summary>🧩 Розбір коду: Підрахунки</summary>
+<p><strong>Як виконується:</strong> Кожна функція — один запит SQL за період. Моделі тут немає.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>channels()</code></td><td>Таблиця каналів: скільки розмов, записів, днів, перша й остання поява</td><td><code>start</code>, <code>end</code> — дати включно</td></tr>
+<tr><td><code>people()</code></td><td>У скількох розмовах брав участь кожен</td><td><code>DISTINCT</code> не дає порахувати людину двічі в одній розмові</td></tr>
+<tr><td><code>hours()</code></td><td>Скільки розмов припало на кожну годину</td><td>—</td></tr>
+<tr><td><code>days_with_data()</code></td><td>За скільки днів узагалі є записи; потрібно для чесного порівняння</td><td>—</td></tr>
+<tr><td><code>channel_table()</code></td><td>Перетворює дані на таблицю Markdown</td><td><code>limit</code> — скільки рядків показати</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.stats --profile ham 2026-11-30 2026-12-06
+python -m journal.stats --profile ham 2026-11-23 2026-11-29</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату за обидва тижні <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.stats --profile ham 2026-11-30 2026-12-06</code></p>
+<pre class="out wide">| Частота, МГц | Разів | Записів | Днів | Уперше | Востаннє |
+|---|---|---|---|---|---|
+| 7.120 | 15 | 41 | 6 | 2026-11-30 11:51 | 2026-12-05 20:10 |
+| 14.200 | 11 | 28 | 6 | 2026-11-30 15:10 | 2026-12-06 18:21 |
+| 3.650 | 7 | 18 | 6 | 2026-11-30 08:11 | 2026-12-05 18:54 |
+| 28.500 | 4 | 12 | 4 | 2026-11-30 09:07 | 2026-12-05 08:52 |
+
+Найактивніші: {'UR5DEMA': 20, 'SP5DEMK': 17, 'UT1DEMB': 17, 'UY2DEMF': 17, 'UT7DEMC': 3}
+За годинами: {8: 5, 9: 2, 10: 3, 11: 4, 12: 2, 13: 2, 14: 2, 15: 5, 16: 2, 18: 5, 19: 3, 20: 2}</pre>
+<p><code>python -m journal.stats --profile ham 2026-11-23 2026-11-29</code></p>
+<pre class="out wide">| Частота, МГц | Разів | Записів | Днів | Уперше | Востаннє |
+|---|---|---|---|---|---|
+| 7.120 | 14 | 40 | 7 | 2026-11-23 13:09 | 2026-11-29 17:05 |
+| 145.500 | 8 | 22 | 6 | 2026-11-23 10:39 | 2026-11-28 17:22 |
+| 3.650 | 5 | 14 | 4 | 2026-11-23 15:29 | 2026-11-28 12:35 |
+| 14.200 | 2 | 6 | 2 | 2026-11-23 10:07 | 2026-11-26 09:25 |
+
+Найактивніші: {'UR5DEMA': 22, 'UT1DEMB': 22, 'US4DEMD': 7, 'UT7DEMC': 7}
+За годинами: {8: 2, 9: 3, 10: 5, 11: 1, 12: 1, 13: 1, 14: 2, 15: 3, 16: 1, 17: 5, 18: 1, 19: 3, 20: 1}</pre>
+<p>Порівняй таблиці очима: яка частота з'явилася, яка замовкла, хто новий? У кроці 5 це робитиме програма.</p>
+</details>
+<details class="params-box"><summary>🎛️ Як читати SQL у цьому файлі</summary>
+<div class="params-wrap"><table>
+<tr><th>Частина</th><th>Що робить</th><th>На що зважати</th></tr>
+<tr><td><code>GROUP BY channel</code></td><td>Складає рядки в купки за каналом</td><td><code>COUNT</code>, <code>SUM</code>, <code>MIN</code> рахуються в кожній купці</td></tr>
+<tr><td><code>COUNT(DISTINCT …)</code></td><td>Рахує різні значення</td><td>Без <code>DISTINCT</code> людина з 3 репліками в розмові порахується тричі</td></tr>
+<tr><td><code>BETWEEN ? AND ?</code></td><td>Обидві межі включно</td><td>До кінцевої дати додаємо <code>23:59:59</code>, інакше останній день випаде</td></tr>
+<tr><td><code>substr(start, 1, 10)</code></td><td>Вирізає дату з часу</td><td>Працює, бо формат часу сталий</td></tr>
+</table></div></details>
+<div class="done-criteria">ти відповів на питання «скільки разів працювала 14.200» за обидва тижні, і відповідь — 2 і 11.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Перевір модель на чесність</h4>
+<p>Скопіюй перші 60 рядків CSV у будь-який чат і спитай, скільки разів працювала частота 7.120. Порівняй із SQL за той самий період.</p>
+<div class="done-criteria">у журналі записано відповідь моделі, правильне число і твій висновок.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Звичні години каналу</h4>
+<p>Напиши функцію, яка для кожного каналу показує годину, коли він найчастіше працює. Підказка: <code>GROUP BY channel, h</code> і найбільше <code>n</code> у кожному каналі.</p>
+<div class="done-criteria">для 14.200 є одна година або кілька, якщо вони мають однаковий результат.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"На каналі є записи о 9:00, 9:02, 9:30 і 9:31. Пауза 10 хвилин. Скільки сеансів?","options":["1","2","3","4"],"a":1,"why":"Між 9:02 і 9:30 минуло 28 хвилин, тож починається новий сеанс."},
+{"q":"«Скільки разів працювала частота» — що рахуємо?","options":["Репліки","Учасників","Сеанси","Дні"],"a":2,"why":"Одна розмова з 20 реплік — це один вихід частоти в ефір."},
+{"q":"Чому не попросити LLM порахувати записи?","options":["Вона передбачає правдоподібне число, а не рахує","Це заборонено ліцензією","LLM не знає цифр","Так можна, якщо temperature = 0"],"a":0,"why":"temperature = 0 робить відповідь стабільнішою, але не правильною."},
+{"q":"Що станеться, якщо прибрати DISTINCT у підрахунку учасників за сеансами?","options":["Нічого","Запит не виконається","Зникнуть нові учасники","Учасник з кількома репліками в розмові порахується кілька разів"],"a":3,"why":"Рахувалися б репліки, а не сеанси."},
+{"q":"Навіщо в таблиці sessions поле text_hash?","options":["Для шифрування","Щоб знати, чи змінилася розмова після останнього аналізу","Для сортування","Замість id"],"a":1,"why":"Аналізуємо лише нове або змінене, а це час і гроші на LLM."},
+{"q":"Чому для звернень громадян gap_minutes=None?","options":["Немає часу в даних","Звернення надто довгі","SQLite так швидше","Сусідні звернення не пов'язані: кожне — окрема подія"],"a":3,"why":"Дві скарги з різницею у хвилину — це дві різні людини."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

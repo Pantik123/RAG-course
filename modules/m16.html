@@ -65,6 +65,17 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>BM25</strong> — <a href="https://www.geeksforgeeks.org/nlp/what-is-bm25-best-matching-25-algorithm/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Пошук за словами простою мовою</small></li>
+<li><strong>Формула BM25</strong> — <a href="https://en.wikipedia.org/wiki/Okapi_BM25" target="_blank" rel="noopener">Wikipedia</a><small>Що означають <code>k1</code> і <code>b</code></small></li>
+<li><strong>RRF</strong> — <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion" target="_blank" rel="noopener">elastic.co</a><small>Злиття двох списків: формула й приклад</small></li>
+<li><strong>Метрики RAG</strong> — <a href="https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/" target="_blank" rel="noopener">docs.ragas.io</a><small>Який показник що вимірює</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <p>Встанови: <code>pip install rank-bm25</code></p>
 <div class="practice"><ul>
@@ -115,6 +126,15 @@ if __name__ == "__main__":
         for h in hybrid_search(q, k=3):
             print(f"  rrf={h['score']:.4f} vec={h['vector_score']:.2f} bm25={h['bm25_score']:.2f} "
                   f"| {h['meta']['id']}")</code></pre>
+<details class="code-box" id="code-analyst-retrieval-py"><summary>🧩 Розбір коду: Гібридний пошук</summary>
+<p><strong>Як виконується:</strong> Питання → два списки: за змістом і за словами → злиття за місцями у списках → найкращі <code>k</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>tokenize()</code></td><td>Ділить текст на слова й обрізає їх, щоб «міст» і «мосту» мали більше шансів зійтися</td><td><code>w[:6]</code> — довжина основи</td></tr>
+<tr><td><code>bm25_search()</code></td><td>Пошук за словами: рідкісне слово важить більше</td><td><code>k</code> — скільки кандидатів; <code>**filters</code> — ті самі, що й у <code>search()</code></td></tr>
+<tr><td><code>hybrid_search()</code></td><td>Зливає списки: кожен результат отримує <code>1 / (rrf_k + місце)</code> з кожного списку</td><td><code>candidates</code> — скільки брати з кожного; <code>rrf_k</code> — наскільки згладжувати різницю між місцями</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">=== Т-1012
   rrf=0.0328 vec=0.45 bm25=2.10 | 2026-12-02/transport.txt#0
@@ -162,6 +182,14 @@ rrf_k=60    0.0164   0.0305    → виграє Y: знайшли обидва �
     prompt = RAG_PROMPT.format(context=format_context(hits), question=question)
     text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.1)
     return {"answer": text, "sources": hits, "cited": extract_citations(text, len(hits))}</code></pre>
+<details class="code-box" id="code-analyst-rag-py"><summary>🧩 Розбір коду: Відповідь з гібридним пошуком</summary>
+<p><strong>Як виконується:</strong> Замінює функцію <code>answer()</code>; решта файлу та сама.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>hybrid</code></td><td><code>True</code> — змішаний пошук, <code>False</code> — як раніше</td><td>Оцінки змішаного пошуку малі за природою, тому поріг перевіряємо за <code>vector_score</code></td></tr>
+<tr><td><code>MIN_SCORE</code></td><td>Якщо навіть найближчий за змістом фрагмент нижчий за поріг, модель не запитуємо</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>Що змінюється</th><th>Коли</th></tr>
@@ -272,6 +300,16 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()</code></pre>
+<details class="code-box" id="code-eval-run_eval-py"><summary>🧩 Розбір коду: Оцінювання якості</summary>
+<p><strong>Як виконується:</strong> Для кожного тестового питання: два пошуки → відповідь → перевірка → (суддя). Наприкінці — середні показники і файл у <code>storage/eval</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>hit()</code></td><td>Чи є серед знайденого правильний документ за правильну дату</td><td>Це якість пошуку, модель тут ні до чого</td></tr>
+<tr><td><code>must_contain</code></td><td>Що обов'язково має бути у відповіді; з цього рахується <code>accuracy</code></td><td>Задається в файлі питань</td></tr>
+<tr><td><code>judge()</code></td><td>Просить модель перевірити, чи все у відповіді підтверджено контекстом</td><td>Вмикається <code>--judge</code>; суддя теж може помилитися</td></tr>
+<tr><td><code>main()</code></td><td>Збирає показники й друкує підсумок</td><td><code>--questions</code> — файл; <code>--k</code> — скільки фрагментів; <code>--hybrid</code> — вид пошуку для відповіді</td></tr>
+</table></div>
+</details>
 <pre><code>python eval/run_eval.py
 python eval/run_eval.py --hybrid --judge</code></pre>
 <div class="note"><span class="label">ℹ️ Чому k=3</span>Навчальних даних мало: за кожну дату лише ~6 чанків. При k=6 пошук «знаходить» усе, і hit@6 завжди 100% — метрика нічого не показує. Тому за замовчуванням k=3. На реальних даних (сотні чанків) став <code>--k</code> таким самим, як у продукті.</div>
@@ -399,6 +437,15 @@ if __name__ == "__main__":
         ("без фільтра дати", {"use_date": False}),
     ]:
         print(f"{name:&lt;28} " + " ".join(f"{v:&gt;6.2f}" for v in evaluate(**params)))</code></pre>
+<details class="code-box" id="code-playground-16_bm25_params-py"><summary>🧩 Розбір коду: Перебір параметрів BM25</summary>
+<p><strong>Як виконується:</strong> Кожен варіант налаштувань проходить усі питання; моделі не потрібні, тому все швидко.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>evaluate()</code></td><td>Повертає hit@1, hit@3 і MRR для одного набору</td><td><code>stem</code> — довжина основи; <code>size</code> — розмір чанка; <code>use_date</code> — чи фільтрувати за датою</td></tr>
+<tr><td><code>k1</code>, <code>b</code></td><td>Внутрішні параметри BM25</td><td><code>k1</code> — вага повторів слова; <code>b</code> — поправка на довжину чанка</td></tr>
+<tr><td><code>ranks</code></td><td>Місце правильного документа для кожного питання</td><td>999 — не знайдено</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/16_bm25_params.py
 python playground/16_bm25_params.py data/eval_hard.json</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>

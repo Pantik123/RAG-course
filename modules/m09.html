@@ -59,6 +59,16 @@
 <p>Після курсу ти легко освоїш будь-який фреймворк, бо знатимеш, що в нього «під капотом».</p>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>numpy</strong> — <a href="https://numpy.org/doc/stable/user/absolute_beginners.html" target="_blank" rel="noopener">numpy.org</a><small>Вектори й матриці для початківців</small></li>
+<li><strong>Семантичний пошук</strong> — <a href="https://sbert.net/examples/sentence_transformer/applications/semantic-search/README.html" target="_blank" rel="noopener">sbert.net</a><small>Той самий принцип в іншій бібліотеці</small></li>
+<li><strong>RAG з фреймворком</strong> — <a href="https://huggingface.co/learn/cookbook/rag_zephyr_langchain" target="_blank" rel="noopener">Hugging Face</a><small>Порівняй зі своїми 60 рядками</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Mini-RAG</h4>
@@ -118,6 +128,16 @@ if __name__ == "__main__":
         print("\n📚 Джерела:")
         for i, (score, c) in enumerate(hits, 1):
             print(f"  [{i}] {c['date']} {c['source']} (схожість {score:.2f})")</code></pre>
+<details class="code-box" id="code-playground-09_mini_rag-py"><summary>🧩 Розбір коду: Весь RAG в одному файлі</summary>
+<p><strong>Як виконується:</strong> Підготовка (один раз): абзаци → вектори → матриця. На кожне питання: <code>retrieve()</code> → контекст → промпт → відповідь.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td>Блок 1, <code>chunks</code> і <code>matrix</code></td><td>Читає зведення, кодує абзаци, нормалізує вектори. Виконується під час запуску та імпорту</td><td><code>len(par) &gt; 60</code> — мінімальний абзац</td></tr>
+<tr><td><code>retrieve()</code></td><td>Знаходить абзаци, найближчі до питання. Після нормалізації схожість — це просто <code>matrix @ q</code></td><td><code>k</code> — скільки абзаців узяти</td></tr>
+<tr><td><code>answer()</code></td><td>Нумерує знайдене, складає промпт і питає модель</td><td>Номер <code>id</code> у тегу — саме на нього модель посилається як [1]</td></tr>
+<tr><td>Цикл <code>while True</code></td><td>Діалог у терміналі; спрацьовує лише за прямого запуску</td><td>—</td></tr>
+</table></div>
+</details>
 <p>Запусти: <code>python playground/09_mini_rag.py</code>. Питання для перевірки:</p>
 <ul>
 <li>«Чому зріс час доїзду швидкої до Підгірного?» (синтез двох документів)</li>
@@ -201,6 +221,15 @@ for k in KS:
     print(f"\n=== k={k}: контекст {chars} символів, найгірша схожість {hits[-1][0]:.2f}, {seconds:.1f} c")
     print("джерела:", ", ".join(files))
     print(text.strip())</code></pre>
+<details class="code-box" id="code-playground-09_k_sweep-py"><summary>🧩 Розбір коду: Скільки фрагментів брати</summary>
+<p><strong>Як виконується:</strong> Одне питання ставиться з різним <code>k</code>, щоб побачити ціну зайвого контексту.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>importlib.import_module()</code></td><td>Завантажує файл, назва якого починається з цифри</td><td>—</td></tr>
+<tr><td><code>KS</code></td><td>Значення <code>k</code>, які порівнюємо</td><td>Мало — можна пропустити факт; багато — повільніше і більше шуму</td></tr>
+<tr><td><code>hits[-1][0]</code></td><td>Схожість останнього, найгіршого фрагмента</td><td>Якщо вона низька, <code>k</code> завеликий</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/09_k_sweep.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">=== k=1: контекст 170 символів, найгірша схожість 0.58, 3.1 c

@@ -140,6 +140,14 @@ except json.JSONDecodeError as e:
 
 if __name__ == "__main__":
     print(percent_change(100, 120))   # швидка перевірка</code></pre>
+<details class="code-box" id="code-analyst-utils-py"><summary>🧩 Розбір коду: Зміна у відсотках</summary>
+<p><strong>Як виконується:</strong> Одна функція, яку далі використовують аналіз змін (модуль 15) і скрипти з папки playground.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>percent_change()</code></td><td>Рахує, на скільки відсотків нове значення відрізняється від старого</td><td><code>old</code> — було, <code>new</code> — стало. Переплутаєш порядок — отримаєш інший знак і число</td></tr>
+<tr><td><code>if __name__ == "__main__"</code></td><td>Виконується лише за прямого запуску файлу, а під час <code>import</code> — ні. Так у модулі можна лишити швидку перевірку</td><td>—</td></tr>
+</table></div>
+</details>
 <p>Інший файл може імпортувати цю функцію: <code>from analyst.utils import percent_change</code>. Файли пакета запускаємо з кореня проєкту командою <code>python -m analyst.utils</code> (через крапку, без <code>.py</code>). Як імпортувати пакет зі скрипта в <code>playground/</code> — у завданні 4.</p>
 
 <h2>9. Dataclass — зручний «контейнер» для даних</h2>
@@ -157,6 +165,18 @@ print(doc.meta["date"], doc.text[:10])</code></pre>
 <details class="pro-box"><summary>🔬 Поглиблено: налагодження (debugging)</summary>
 <p>У VS Code постав червону крапку (breakpoint) зліва від номера рядка, натисни <kbd>F5</kbd> → «Python File». Програма зупиниться на цьому рядку, і ти побачиш значення всіх змінних. Це в 10 разів швидше, ніж <code>print</code> всюди. Також корисно: <code>breakpoint()</code> прямо в коді, <code>pprint</code> для гарного виводу словників, модуль <code>logging</code> замість <code>print</code> у продукті.</p>
 </details>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Python</strong> — <a href="https://docs.python.org/uk/3/tutorial/index.html" target="_blank" rel="noopener">Python</a> <span class="lang">укр</span><small>Офіційний підручник, перекладено не все</small></li>
+<li><strong>Python за темами</strong> — <a href="https://www.geeksforgeeks.org/python/python-programming-language-tutorial/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Короткі статті з прикладами: списки, словники, файли</small></li>
+<li><strong>Шляхи до файлів</strong> — <a href="https://docs.python.org/3/library/pathlib.html" target="_blank" rel="noopener">Python</a><small>Довідник <code>pathlib</code></small></li>
+<li><strong>Класи даних</strong> — <a href="https://docs.python.org/3/library/dataclasses.html" target="_blank" rel="noopener">Python</a><small>Довідник <code>dataclass</code></small></li>
+<li><strong>Регулярні вирази</strong> — <a href="https://regex101.com" target="_blank" rel="noopener">regex101.com</a><small>Перевіряй вираз і одразу бач, що він знаходить</small></li>
+</ul>
+</section>
 
 <h2>Практика</h2>
 <div class="practice"><ul>
@@ -247,6 +267,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))  # корі
 
 from analyst.utils import percent_change
 print(percent_change(52.40, 53.10))</code></pre>
+<details class="code-box" id="code-playground-05_import-py"><summary>🧩 Розбір коду: Імпорт власного модуля</summary>
+<p><strong>Як виконується:</strong> Показує, як скрипт із папки playground знаходить пакет analyst.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>sys.path.insert()</code></td><td>Додає корінь проєкту до місць, де Python шукає модулі. Цей рядок є на початку майже кожного скрипта в playground</td><td><code>parents[1]</code> — на дві сходинки вище файлу: playground → корінь</td></tr>
+</table></div>
+</details>
 <p>Запусти з кореня проєкту: <code>python playground/05_import.py</code> (або кнопкою ▶ у VS Code).</p>
 <div class="done-criteria">друкується <code>1.3</code>. Ці два перші рядки ми додаватимемо в кожен скрипт з <code>playground/</code>. Файли самого пакета <code>analyst</code> запускаємо інакше: <code>python -m analyst.назва_модуля</code>.</div></li>
 
@@ -303,6 +330,15 @@ for name, (file, pattern) in METRICS.items():
     pct = percent_change(old, new)
     if abs(pct) &gt;= args.min_pct:
         print(f"{name:&lt;27} {old:&gt;7g} → {new:&gt;7g}  {pct:+6.1f}%")</code></pre>
+<details class="code-box" id="code-playground-05_numbers-py"><summary>🧩 Розбір коду: Порівняння показників без ШІ</summary>
+<p><strong>Як виконується:</strong> Для кожного показника: прочитати два файли → знайти число за шаблоном → порахувати відсоток → показати, якщо зміна достатньо велика.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>METRICS</code></td><td>Таблиця «показник → файл і шаблон». Щоб додати показник, допиши рядок, решту коду не чіпай</td><td>Дужки <code>(…)</code> у шаблоні позначають число, яке треба дістати</td></tr>
+<tr><td><code>find()</code></td><td>Читає файл за дату, шукає число і перетворює «3 000» та «57,20» на звичайні числа</td><td>Повертає <code>None</code>, якщо шаблон нічого не знайшов</td></tr>
+<tr><td><code>argparse</code></td><td>Розбирає параметри командного рядка</td><td><code>old</code>, <code>new</code> — дати; <code>--min-pct</code> — ховати зміни, менші за цей відсоток</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/05_numbers.py
 python playground/05_numbers.py --min-pct 5</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>

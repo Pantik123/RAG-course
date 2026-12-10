@@ -71,6 +71,17 @@ print(r["total_duration"] / 1e9)      # секунд (Ollama рахує в на�
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Запити до Ollama</strong> — <a href="https://docs.ollama.com/api/chat" target="_blank" rel="noopener">Ollama</a><small>Усі поля запиту й відповіді</small></li>
+<li><strong>Параметри моделі</strong> — <a href="https://docs.ollama.com/modelfile" target="_blank" rel="noopener">Ollama</a><small><code>temperature</code>, <code>num_ctx</code>, <code>top_p</code> та інші</small></li>
+<li><strong>Довжина контексту</strong> — <a href="https://docs.ollama.com/context-length" target="_blank" rel="noopener">Ollama</a><small>Як збільшити і скільки це коштує пам'яті</small></li>
+<li><strong>Картка моделі</strong> — <a href="https://huggingface.co/Qwen/Qwen2.5-7B-Instruct" target="_blank" rel="noopener">Hugging Face</a><small>Мови, розмір, ліцензія. Учися читати такі картки</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Файл .env і config.py</h4>
@@ -106,6 +117,16 @@ NUM_CTX = int(os.getenv("NUM_CTX", "8192"))             # розмір конт�
 DATA_DIR = os.getenv("DATA_DIR", "data/reports")
 STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")
 DB_DIR = os.getenv("DB_DIR", "storage/chroma")</code></pre>
+<details class="code-box" id="code-analyst-config-py"><summary>🧩 Розбір коду: Налаштування проєкту</summary>
+<p><strong>Як виконується:</strong> Виконується один раз, під час першого <code>import</code>. Решта файлів бере звідси готові значення й сама <code>.env</code> не читає.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>load_dotenv()</code></td><td>Читає файл <code>.env</code> і додає його рядки до змінних середовища</td><td>Змінна, задана в терміналі, має перевагу над <code>.env</code></td></tr>
+<tr><td><code>_stream.reconfigure()</code></td><td>Вмикає UTF-8 для виводу, щоб Windows не падала на українських літерах та емодзі</td><td>—</td></tr>
+<tr><td><code>os.getenv()</code></td><td>Бере значення або запасний варіант, якщо його немає</td><td>Перший аргумент — назва в <code>.env</code>, другий — типове значення</td></tr>
+<tr><td>Шляхи</td><td><code>DATA_DIR</code> — вхідні зведення; <code>STORAGE_DIR</code> — усе, що створює програма; <code>DB_DIR</code> — база ChromaDB</td><td><code>storage</code> можна видалити і створити заново, <code>data</code> — ні</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out">qwen2.5:7b</pre>
 </details>
@@ -198,6 +219,17 @@ def _chat_claude(messages: list[dict], system: str | None, json_schema: dict | N
 
 if __name__ == "__main__":
     print(ask("Поясни одним реченням, що таке ембедінг.", system="Відповідай українською."))</code></pre>
+<details class="code-box" id="code-analyst-llm-py"><summary>🧩 Розбір коду: Єдина точка виклику моделі</summary>
+<p><strong>Як виконується:</strong> Будь-який модуль → <code>ask()</code> → <code>chat()</code> → Ollama або хмара → текст. Інших місць, де програма звертається до мовної моделі, в пакеті немає.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>chat()</code></td><td>Основна функція: отримує розмову, вибирає постачальника, повертає текст</td><td><code>messages</code> — репліки; <code>system</code> — роль і правила; <code>temperature</code> — випадковість; <code>json_schema</code> — вимагати JSON</td></tr>
+<tr><td><code>ask()</code></td><td>Скорочення для одного питання без історії</td><td><code>**kwargs</code> передає в <code>chat()</code> решту параметрів</td></tr>
+<tr><td><code>stream()</code></td><td>Віддає відповідь частинами через <code>yield</code>, щоб текст з'являвся поступово</td><td>Приймає лише <code>prompt</code> і <code>system</code></td></tr>
+<tr><td><code>_chat_claude()</code></td><td>Те саме через Claude API. Схему JSON додає до інструкції і знімає обгортку з відповіді</td><td><code>max_tokens</code> — межа довжини відповіді</td></tr>
+<tr><td><code>options</code></td><td>Налаштування для Ollama</td><td><code>num_ctx</code> — скільки токенів моделі видно разом; зайве на вході обрізається</td></tr>
+</table></div>
+</details>
 <p>Перевір: <code>python -m analyst.llm</code></p>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">Ембедінг — це числове подання тексту у вигляді вектора, де близькі за змістом
@@ -233,6 +265,15 @@ while True:
     answer = chat(history, system=SYSTEM)
     history.append({"role": "assistant", "content": answer})
     print("ШІ:", answer)</code></pre>
+<details class="code-box" id="code-playground-06_chat-py"><summary>🧩 Розбір коду: Чат із пам'яттю</summary>
+<p><strong>Як виконується:</strong> Нескінченний цикл: прочитати питання → додати в історію → надіслати всю історію → додати відповідь.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>history</code></td><td>Уся «пам'ять» чату. Модель нічого не пам'ятає сама: щоразу їй надсилають розмову заново</td><td>Що довша історія, то повільніше й ближче до межі <code>NUM_CTX</code></td></tr>
+<tr><td><code>SYSTEM</code></td><td>Роль, однакова для всієї розмови</td><td>Зміни текст — і зміниться стиль відповідей</td></tr>
+<tr><td><code>input()</code></td><td>Чекає на твій рядок; порожній завершує цикл</td><td>—</td></tr>
+</table></div>
+</details>
 <p>Перевір пам'ять: скажи «Мене звати Андрій», потім спитай «Як мене звати?». Потім заміни <code>chat(history, system=SYSTEM)</code> на <code>chat([history[-1]], system=SYSTEM)</code> (передаємо лише останнє питання) — і повтори.</p>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out"># передаємо всю історію
@@ -264,6 +305,14 @@ for t in [0.0, 0.7, 1.5]:
     print(f"\n=== temperature={t} ===")
     for _ in range(3):
         print(" -", ask(PROMPT, temperature=t).strip())</code></pre>
+<details class="code-box" id="code-playground-06_temperature-py"><summary>🧩 Розбір коду: Дослід із temperature</summary>
+<p><strong>Як виконується:</strong> Той самий запит виконується тричі для кожного значення, разом дев'ять запитів.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>for t in</code></td><td>Перебирає значення випадковості</td><td>0 — майже однакові відповіді; 0.7 — помірна різноманітність; 1.5 — багато випадкового</td></tr>
+<tr><td><code>ask()</code></td><td>Надсилає запит із заданою випадковістю</td><td><code>temperature=t</code></td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">=== temperature=0.0 ===
  - Аналітик обстановки
@@ -295,6 +344,15 @@ prompt = f"Стисни зведення до 3 пунктів, у кожном�
 for piece in stream(prompt, system="Ти — аналітик. Пиши українською, без вступів."):
     print(piece, end="", flush=True)
 print()</code></pre>
+<details class="code-box" id="code-playground-06_summary-py"><summary>🧩 Розбір коду: Стислий виклад із поступовим виводом</summary>
+<p><strong>Як виконується:</strong> Прочитати файл → скласти промпт → друкувати відповідь шматками в міру появи.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>read_text()</code></td><td>Читає зведення</td><td><code>encoding="utf-8"</code> — обов'язково для української</td></tr>
+<tr><td><code>stream()</code></td><td>Віддає шматочки тексту</td><td>—</td></tr>
+<tr><td><code>print()</code></td><td>Друкує шматочок відразу</td><td><code>end=""</code> — без нового рядка; <code>flush=True</code> — не чекати заповнення буфера</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">- Міст через Сріблянку закрито орієнтовно на 6 тижнів, об'їзд довший на 12 км.
 - Автобус №5 відновлено, але час у дорозі зріс з 25 до 40 хвилин.
@@ -344,6 +402,16 @@ for name, extra in VARIANTS.items():
     print(f"\n=== {name}: запит {r['prompt_eval_count']} ток., відповідь {r['eval_count']} ток., "
           f"{speed:.0f} ток/с, зупинка: {r['done_reason']}")
     print(r["message"]["content"].strip())</code></pre>
+<details class="code-box" id="code-playground-06_bench-py"><summary>🧩 Розбір коду: Вплив налаштувань на швидкість і відповідь</summary>
+<p><strong>Як виконується:</strong> Однаковий запит виконується з трьома наборами налаштувань, після кожного друкуються службові показники.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>BASE</code></td><td>Налаштування, спільні для всіх варіантів</td><td><code>seed</code> — число, що робить випадковість повторюваною</td></tr>
+<tr><td><code>VARIANTS</code></td><td>Що саме змінюємо в кожному досліді</td><td><code>num_predict</code> — межа довжини відповіді; <code>num_ctx</code> — розмір вікна</td></tr>
+<tr><td><code>{**BASE, **extra}</code></td><td>Об'єднує два словники; значення з другого перемагають</td><td>—</td></tr>
+<tr><td><code>eval_count</code>, <code>eval_duration</code></td><td>Токени відповіді й час у наносекундах; з них рахується швидкість</td><td><code>done_reason</code>: <code>stop</code> — закінчила сама, <code>length</code> — уперлася в межу</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/06_bench.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">=== базовий: запит 1620 ток., відповідь 84 ток., 18 ток/с, зупинка: stop

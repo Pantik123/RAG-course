@@ -52,6 +52,17 @@
 </table>
 <div class="tip"><span class="label">💡 Порада</span>Моделі швидко оновлюються. Переглянь <a href="https://ollama.com/library" target="_blank">ollama.com/library</a>: якщо є новіша версія Qwen (наприклад qwen3) чи Gemma, яка добре працює з українською, — сміливо пробуй. Назву моделі ми винесемо в налаштування, тож змінити її — один рядок.</div>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Віртуальне середовище</strong> — <a href="https://www.geeksforgeeks.org/python/python-virtual-environment/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Навіщо воно і як створити</small></li>
+<li><strong>VS Code і Python</strong> — <a href="https://code.visualstudio.com/docs/python/python-tutorial" target="_blank" rel="noopener">code.visualstudio.com</a><small>Офіційна інструкція з картинками</small></li>
+<li><strong>Git</strong> — <a href="https://git-scm.com/book/uk/v2" target="_blank" rel="noopener">git-scm.com</a> <span class="lang">укр</span><small>Книжка Pro Git; для початку вистачить розділів 1 і 2</small></li>
+<li><strong>Ollama</strong> — <a href="https://docs.ollama.com/" target="_blank" rel="noopener">Ollama</a><small>Встановлення й команди</small></li>
+</ul>
+</section>
+
 <h2>Практика: покрокове налаштування</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Крок 1. Python</h4>
@@ -171,6 +182,15 @@ response = ollama.chat(
 )
 print(response["message"]["content"])
 print(f"\n⏱ Час відповіді: {time.time() - start:.1f} c")</code></pre>
+<details class="code-box" id="code-playground-04_hello-py"><summary>🧩 Розбір коду: Перша розмова з моделлю</summary>
+<p><strong>Як виконується:</strong> Скрипт надсилає моделі одне повідомлення, друкує відповідь і скільки часу це зайняло.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>ollama.chat()</code></td><td>Надсилає запит програмі Ollama на цьому ж комп'ютері й чекає повної відповіді</td><td><code>model</code> — яка модель відповідає; <code>messages</code> — список реплік, <code>role</code> каже, чия репліка</td></tr>
+<tr><td><code>response["message"]["content"]</code></td><td>Дістає з відповіді лише текст. Решта полів — службові (токени, час)</td><td>—</td></tr>
+<tr><td><code>time.time()</code></td><td>Засікає час до і після запиту</td><td>Перший запуск довший: модель завантажується в пам'ять</td></tr>
+</table></div>
+</details>
 <p>Запусти з кореня проєкту:</p>
 <pre><code>python playground/04_hello.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
@@ -233,6 +253,16 @@ except OSError:
     results.append(show(False, "Ollama відповідає", "запусти програму Ollama або `ollama serve`"))
 
 print(f"\nГотово {sum(results)} з {len(results)}")</code></pre>
+<details class="code-box" id="code-playground-04_check-py"><summary>🧩 Розбір коду: Діагностика середовища</summary>
+<p><strong>Як виконується:</strong> Перевірки йдуть одна за одною: Python → віртуальне середовище → бібліотеки → дані → Ollama → моделі. Кожна друкує ✅ або ❌ з підказкою, а в кінці рахується підсумок.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>show()</code></td><td>Друкує один рядок звіту і повертає результат перевірки, щоб його можна було порахувати</td><td><code>ok</code> — чи все добре; <code>hint</code> — що робити, якщо ні</td></tr>
+<tr><td><code>importlib.util.find_spec()</code></td><td>Перевіряє, чи встановлено бібліотеку, не завантажуючи її</td><td><code>LIBS</code> — перелік бібліотек</td></tr>
+<tr><td><code>urllib.request.urlopen()</code></td><td>Питає в Ollama список моделей</td><td><code>HOST</code> — адреса Ollama; <code>TIMEOUT</code> — скільки секунд чекати</td></tr>
+<tr><td><code>except OSError</code></td><td>Спрацьовує, коли Ollama не запущена: замість падіння буде зрозумілий рядок</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/04_check.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out">✅ Python 3.12.10

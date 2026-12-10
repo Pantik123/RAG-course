@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проєкт 1 · Крок 5 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="p5" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Порівнювати два періоди кодом і відрізняти зміну від шуму|Розрізняти «нове», «повернулось» і «зникло»|Формувати щоденне зведення в Markdown і Word|Доручити моделі лише текст і перевірити кожне її число"></header>
+<div id="toc"></div>
+
+<p>Найцінніше в журналі — не те, що було сьогодні, а те, чим сьогодні відрізняється від звичного. На цьому кроці програма порівняє тижні і складе зведення дня.</p>
+
+<h2>1. Що вважати зміною</h2>
+<p>Учора канал працював 2 рази, сьогодні 3. Це «зростання на 50%», але насправді нічого не сталося. Тому зміна має бути великою <strong>і</strong> у відсотках, <strong>і</strong> в кількості:</p>
+<table>
+<tr><th>Було → стало</th><th>Різниця</th><th>Відсоток</th><th>Висновок</th></tr>
+<tr><td>2 → 3</td><td>1</td><td>50%</td><td>шум: замала різниця</td></tr>
+<tr><td>40 → 45</td><td>5</td><td>12%</td><td>шум: замалий відсоток</td></tr>
+<tr><td>2 → 11</td><td>9</td><td>450%</td><td>частіше</td></tr>
+<tr><td>8 → 0</td><td>8</td><td>100%</td><td>зникло</td></tr>
+<tr><td>0 → 1</td><td>1</td><td>—</td><td>нове або повернулось: показуємо завжди</td></tr>
+</table>
+
+<h2>2. Нове, повернулось, зникло</h2>
+<ul>
+<li><strong>Нове</strong> — раніше не траплялося ніколи. Перевіряємо всю історію, а не лише минулий тиждень.</li>
+<li><strong>Повернулось</strong> — минулого періоду не було, але колись траплялося. Без цього поділу канал, що мовчав тиждень, щоразу був би «новим».</li>
+<li><strong>Зникло</strong> — більше не згадувалося. Це <strong>не</strong> означає «вирішено»: може, люди просто перестали писати.</li>
+</ul>
+<div class="warn"><span class="label">⚠️ Порівнюй рівне з рівним</span>Якщо за один тиждень є записи за 7 днів, а за інший — за 4, різниця може пояснюватися лише цим. Програма рахує дні з даними і попереджає. Так само перший тиждень роботи: майже все в ньому «нове», бо історії ще немає.</div>
+
+<h2>3. З чого складається зведення</h2>
+<div class="flow">
+  <div class="box">🧮 SQL<small>таблиці, події, зміни</small></div><span class="arrow">→</span><div class="box hl">🧠 LLM<small>лише розділ «Головне»</small></div><span class="arrow">→</span>
+  <div class="box">🔍 Перевірка чисел<small>unsupported_numbers</small></div><span class="arrow">→</span><div class="box">📄 .md і .docx</div>
+</div>
+<p>Модель отримує вже пораховані таблиці й пише 3–5 пунктів. Кожне число з її тексту шукаємо в цих даних. Знайшлося зайве — просимо переписати, а якщо не допомогло, ставимо попередження прямо у зведенні. Без моделі (<code>--method rules</code>) розділ «Головне» складає код: сухо, зате без вигадок.</p>
+<p>Останній розділ, «Якість даних», чесно каже читачеві, наскільки можна довіряти решті: скільки записів погано розпізнано, скільки подій без місця, скільки цитат не підтверджено.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: чому таблиці обрізано</summary>
+<p>Коли проєкт перевіряли на 2000 записів за день із сотнями різних частот, зведення вийшло на 195 тисяч символів. Людина такого не прочитає, а в контекст локальної моделі воно не влізе. Після обмеження (20 каналів, по 15 змін кожного виду, по 2 приклади на категорію) — 6,5 тисячі. Решту видно в інтерфейсі. Обрізаємо найдрібніше й завжди пишемо, скільки приховано.</p>
+</details>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Підсумовування тексту</strong> — <a href="https://www.geeksforgeeks.org/nlp/text-summarization-in-nlp/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Які бувають підходи</small></li>
+<li><strong>Word</strong> — <a href="https://python-docx.readthedocs.io/en/latest/" target="_blank" rel="noopener">python-docx.readthedocs.io</a><small>Як оформити звіт за своїм шаблоном</small></li>
+<li><strong>Функції SQLite</strong> — <a href="https://sqlite.org/lang.html" target="_blank" rel="noopener">SQLite</a><small>Довідник мови запитів</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<p>Для Word потрібна бібліотека <code>python-docx</code>, вона вже є з модуля 10.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Аналіз змін</h4>
+<pre data-file="journal/changes.py"><code>"""Що змінилося між двома періодами. Порівнює код, а не LLM.
+
+    python -m journal.changes --profile ham                     # останні 7 днів проти попередніх 7
+    python -m journal.changes --profile ham --place Вербівка
+"""
+import argparse
+from datetime import date, timedelta
+
+from journal.db import connect, last_day
+from journal.events import UNKNOWN
+from journal.profiles import Profile, get_profile
+from journal.stats import DAY_END, days_with_data
+
+MIN_CHANGE = 3      # різниця менша за стільки випадків — це шум
+MIN_SHARE = 0.5     # і менша за 50 % — теж
+LABELS = {"channels": "Канали", "people": "Учасники", "events": "Події"}
+SAME = "без змін"
+
+
+def shift(day: str, days: int) -&gt; str:
+    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+
+
+def week(day: str) -&gt; tuple[str, str]:
+    """7 днів, що закінчуються цією датою."""
+    return shift(day, -6), day
+
+
+def snapshot(con, profile: Profile, start: str, end: str, method: str, place: str | None = None) -&gt; dict:
+    """Скільки разів за період траплялися кожен канал, учасник і подія."""
+    where = """FROM sessions s LEFT JOIN events e ON e.session_id = s.id AND e.method = ?
+               {join} WHERE s.profile = ? AND s.start BETWEEN ? AND ? AND (? IS NULL OR e.place = ?) {extra}
+               GROUP BY name ORDER BY n DESC, name"""
+    args = (method, profile.key, start, end + DAY_END, place, place)
+    event_name = "e.category" if place else "e.place || ' · ' || e.category"
+
+    def count(name: str, join: str = "", extra: str = "") -&gt; dict[str, int]:
+        sql = f"SELECT {name} AS name, COUNT(DISTINCT s.id) AS n " + where.format(join=join, extra=extra)
+        return {r["name"]: r["n"] for r in con.execute(sql, args)}
+
+    return {
+        "channels": count("s.channel"),
+        "people": count("r.sender", "JOIN records r ON r.session_id = s.id", "AND r.sender != ''")
+        if profile.track_people else {},
+        "events": count(event_name, extra=f"AND e.place != '{UNKNOWN}'" if not place else ""),
+    }
+
+
+def diff(old: dict, new: dict, history: dict) -&gt; list[dict]:
+    """Порівнює два лічильники. history — усе, що траплялося до нового періоду."""
+    rows = []
+    for name in {**new, **old}:
+        a, b = old.get(name, 0), new.get(name, 0)
+        kind = SAME
+        if a == 0:
+            kind = "повернулось" if name in history else "нове"
+        elif abs(b - a) &gt;= MIN_CHANGE and abs(b - a) / a &gt;= MIN_SHARE:
+            kind = "зникло" if b == 0 else "частіше" if b &gt; a else "рідше"
+        rows.append({"name": name, "kind": kind, "old": a, "new": b})
+    order = ["нове", "повернулось", "зникло", "частіше", "рідше", SAME]
+    return sorted(rows, key=lambda r: (order.index(r["kind"]), -abs(r["new"] - r["old"])))
+
+
+def compare(con, profile: Profile, old: tuple[str, str], new: tuple[str, str],
+            method: str = "rules", place: str | None = None) -&gt; dict:
+    a, b = (snapshot(con, profile, *p, method, place) for p in (old, new))
+    history = snapshot(con, profile, "0000-01-01", shift(new[0], -1), method, place)
+    result = {key: diff(a[key], b[key], history[key]) for key in LABELS}
+    result["days"] = days_with_data(con, profile, *old), days_with_data(con, profile, *new)
+    result["periods"] = old, new
+    return result
+
+
+def to_markdown(ch: dict, show_same: bool = False, limit: int = 15) -&gt; str:
+    """Таблиця змін; limit — скільки рядків щонайбільше на канали, учасників і події окремо."""
+    (old, new), (days_old, days_new) = ch["periods"], ch["days"]
+    lines = []
+    if days_old != days_new:
+        lines += [f"⚠️ Періоди неповні: днів із записами {days_old} проти {days_new}. Кількість порівнюй обережно.", ""]
+    shown = {key: [r for r in ch[key] if show_same or r["kind"] != SAME] for key in LABELS}
+    rows = [(LABELS[key], r) for key in LABELS for r in shown[key][:limit]]
+    hidden = sum(len(r) for r in shown.values()) - len(rows)
+    if not rows:
+        return "\n".join(lines + ["Помітних змін немає."])
+
+    def label(period):
+        return period[0] if period[0] == period[1] else f"{period[0]} — {period[1]}"
+
+    lines += [f"| Що | Назва | Зміна | {label(old)} | {label(new)} |", "|---|---|---|---|---|"]
+    lines += [f"| {what} | {r['name']} | {r['kind']} | {r['old']} | {r['new']} |" for what, r in rows]
+    if hidden:
+        lines += ["", f"…і ще {hidden} дрібніших змін."]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--date", help="останній день нового періоду; типово — останній день у базі")
+    parser.add_argument("--place")
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    day = args.date or last_day(con, profile.key)
+    if not day:
+        raise SystemExit("У базі немає записів цього профілю.")
+    result = compare(con, profile, week(shift(day, -7)), week(day), args.method, args.place)
+    print(to_markdown(result, show_same=bool(args.place)))</code></pre>
+<details class="code-box" id="code-journal-changes-py"><summary>🧩 Розбір коду: Порівняння періодів</summary>
+<p><strong>Як виконується:</strong> <code>compare()</code>: <code>snapshot()</code> старого, нового періоду й усієї історії → <code>diff()</code> для каналів, людей і подій → <code>to_markdown()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>shift()</code>, <code>week()</code></td><td>Дати: зсув на кілька днів, сім днів до вказаної дати</td><td>—</td></tr>
+<tr><td><code>snapshot()</code></td><td>Лічильники за період</td><td><code>method</code> — чиї події; <code>place</code> — лише одне місце</td></tr>
+<tr><td><code>diff()</code></td><td>Дає кожному рядку статус: нове, повернулось, зникло, частіше, рідше, без змін</td><td><code>MIN_CHANGE</code> — найменша різниця; <code>MIN_SHARE</code> — найменша частка; <code>history</code> — усе, що було раніше</td></tr>
+<tr><td><code>to_markdown()</code></td><td>Таблиця змін і попередження про неповні періоди</td><td><code>show_same</code> — показати й незмінне; <code>limit</code> — межа рядків</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.changes --profile ham
+python -m journal.changes --profile rescue
+python -m journal.changes --profile city
+python -m journal.changes --profile ham --place Вербівка</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: ham <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.changes --profile ham</code></p>
+<pre class="out wide">| Що | Назва | Зміна | 2026-11-23 — 2026-11-29 | 2026-11-30 — 2026-12-06 |
+|---|---|---|---|---|
+| Канали | 28.500 | нове | 0 | 4 |
+| Канали | 145.500 | зникло | 8 | 0 |
+| Канали | 14.200 | частіше | 2 | 11 |
+| Учасники | SP5DEMK | нове | 0 | 17 |
+| Учасники | UY2DEMF | нове | 0 | 17 |
+| Учасники | US4DEMD | зникло | 7 | 0 |
+| Учасники | UT7DEMC | рідше | 7 | 3 |
+| Події | Вербівка · завада | нове | 0 | 4 |
+| Події | Світлогірськ · проходження | нове | 0 | 4 |
+| Події | Підгірне · техніка | нове | 0 | 3 |
+| Події | Підгірне · зв'язок | зникло | 6 | 0 |
+| Події | Вербівка · проходження | частіше | 2 | 8 |</pre>
+</details>
+<details class="out-box"><summary>🖥️ Приклад результату: rescue і city <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.changes --profile rescue</code></p>
+<pre class="out wide">| Що | Назва | Зміна | 2026-11-22 — 2026-11-28 | 2026-11-29 — 2026-12-05 |
+|---|---|---|---|---|
+| Канали | Канал 3 | нове | 0 | 7 |
+| Учасники | Пошук-3 | нове | 0 | 7 |
+| Події | Кар'єр · пошук | нове | 0 | 5 |
+| Події | Стара Мельниця · маршрут | нове | 0 | 5 |
+| Події | Кар'єр · постраждалий | нове | 0 | 2 |
+| Події | Стара Мельниця · пошук | зникло | 4 | 0 |
+| Події | Озеро · погода | зникло | 3 | 0 |</pre>
+<p><code>python -m journal.changes --profile city</code></p>
+<pre class="out wide">⚠️ Періоди неповні: днів із записами 6 проти 7. Кількість порівнюй обережно.
+
+| Що | Назва | Зміна | 2026-11-23 — 2026-11-29 | 2026-11-30 — 2026-12-06 |
+|---|---|---|---|---|
+| Канали | Застосунок | нове | 0 | 15 |
+| Події | Садова · ожеледиця | нове | 0 | 9 |
+| Події | Лісовий · ожеледиця | нове | 0 | 6 |
+| Події | Вербівка · дороги | частіше | 6 | 13 |
+| Події | Садова · вода | рідше | 14 | 2 |
+| Події | Лісовий · тепло | рідше | 10 | 3 |</pre>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>MIN_CHANGE</code></td><td>Найменша різниця в кількості. Менше — більше шуму, більше — пропустиш рідкісне</td><td>3 для десятків сеансів на тиждень, 10 і більше для сотень</td></tr>
+<tr><td><code>MIN_SHARE</code></td><td>Найменша відносна зміна</td><td>0.5; для стабільних великих чисел 0.2</td></tr>
+<tr><td><code>limit</code></td><td>Скільки змін кожного виду показати</td><td>15; решту порахує рядок «…і ще»</td></tr>
+</table></div></details>
+<div class="done-criteria">знайдено зміни, закладені в дані. У ham: нова 28.500, замовкла 145.500, частіше 14.200, завада у Вербівці, два нових позивних. У rescue: Канал 3 і Кар'єр, перекритий маршрут біля Старої Мельниці. У city: ожеледиця, менше скарг на воду на Садовій, більше на дороги у Вербівці.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Щоденне зведення</h4>
+<pre data-file="journal/digest.py"><code>"""Щоденне зведення: цифри рахує код, зв'язний текст (за бажанням) пише LLM.
+
+    python -m journal.digest --profile ham --date 2026-12-05
+    python -m journal.digest --profile ham --date 2026-12-05 --method llm
+"""
+import argparse
+from collections import defaultdict
+from pathlib import Path
+
+from analyst import config
+from analyst.checks import unsupported_numbers
+from analyst.llm import ask
+from journal import changes
+from journal.audio import LOW_QUALITY
+from journal.db import connect, last_day
+from journal.events import UNKNOWN, get_events
+from journal.profiles import Profile, get_profile
+from journal.stats import channel_table, channels, people
+
+PROMPT = """Ти готуєш щоденне зведення «{title}» за {day}.
+Нижче — дані, які вже порахувала програма. Напиши розділ «Головне»: 3–5 пунктів списком (кожен з «- »).
+Правила:
+- бери лише те, що є в даних; цифри переписуй без змін і нічого не рахуй сам;
+- спершу нове та незвичне, потім звичне;
+- «зникло» означає лише «не згадувалося», а не «проблему вирішено»;
+- без вступу, заголовка й висновків.
+
+&lt;data&gt;
+{data}
+&lt;/data&gt;"""
+
+
+def events_by_place(events: list[dict], examples: int = 2) -&gt; str:
+    """Події, згруповані за місцем; для кожної категорії — кількість і кілька прикладів."""
+    tree = defaultdict(lambda: defaultdict(list))
+    for e in events:
+        tree[e["place"]][e["category"]].append(e)
+    lines = []
+    for place in sorted(tree, key=lambda p: (p == UNKNOWN, -sum(map(len, tree[p].values())))):
+        lines.append(f"### {'Місце не назване' if place == UNKNOWN else place}")
+        for category, items in sorted(tree[place].items(), key=lambda kv: -len(kv[1])):
+            quotes = "; ".join(f"{e['start'][11:16]} — {e['summary']}{'' if e['verified'] else ' (цитату не підтверджено)'}"
+                               for e in items[:examples])
+            rest = f"; ще {len(items) - examples}" if len(items) &gt; examples else ""
+            lines.append(f"- **{category}** ({len(items)}): {quotes}{rest}")
+    return "\n".join(lines) or "Подій немає."
+
+
+def quality(con, profile: Profile, day: str, events: list[dict]) -&gt; str:
+    total, low = con.execute("""SELECT COUNT(*), COALESCE(SUM(quality &lt; ?), 0) FROM records
+                                WHERE profile = ? AND ts BETWEEN ? AND ?""",
+                             (LOW_QUALITY, profile.key, day, day + " 23:59:59")).fetchone()
+    return "\n".join([
+        f"- Записів: {total}, з них погано розпізнаних: {low}",
+        f"- Подій без місця: {sum(e['place'] == UNKNOWN for e in events)} з {len(events)}",
+        f"- Подій без підтвердженої цитати: {sum(not e['verified'] for e in events)}",
+    ])
+
+
+def headline_by_code(con, profile: Profile, day: str, events: list[dict], daily: dict) -&gt; str:
+    """Розділ «Головне» без моделі: сухо, зате без помилок."""
+    chan = channels(con, profile, day, day)
+    lines = [f"- Сеансів за день: {len(events)} (попереднього дня: {sum(r['old'] for r in daily['channels'])})"]
+    if chan:
+        lines.append(f"- Найактивніше: {chan[0]['channel']} — {chan[0]['sessions']}")
+    new = [f"{r['name']} ({r['new']})" for key in changes.LABELS for r in daily[key] if r["kind"] == "нове"]
+    lines.append("- Уперше за весь час: " + ("; ".join(new) if new else "нічого"))
+    return "\n".join(lines)
+
+
+def headline_by_llm(profile: Profile, day: str, data: str) -&gt; str:
+    prompt = PROMPT.format(title=profile.title, day=day, data=data)
+    text, extra = "", ""
+    for _ in range(2):
+        text = ask(prompt + extra, system="Відповідай українською.", temperature=0.2).strip()
+        wrong = unsupported_numbers(text, data)
+        if not wrong:
+            return text
+        extra = f"\n\nУ попередній відповіді були числа, яких немає в даних: {wrong}. Напиши без них."
+    return text + f"\n\n⚠️ Перевір числа: {', '.join(f'{n:g}' for n in wrong)} — їх немає в даних."
+
+
+def make_digest(con, profile: Profile, day: str, method: str = "rules") -&gt; str:
+    events = get_events(con, profile, day, day, method)
+    title = f"# {profile.title}: зведення за {day}"
+    if not channels(con, profile, day, day):
+        return f"{title}\n\nЗаписів за цей день немає."
+    prev = changes.shift(day, -1)
+    daily = changes.compare(con, profile, (prev, prev), (day, day), method)
+    weekly = changes.compare(con, profile, changes.week(changes.shift(day, -7)), changes.week(day), method)
+    sections = {
+        "Події за місцями": events_by_place(events),
+        profile.channel_label: channel_table(profile, channels(con, profile, day, day)),
+        "Зміни проти попереднього дня": changes.to_markdown(daily),
+        "Зміни за тиждень": changes.to_markdown(weekly),
+    }
+    if profile.track_people:
+        active = ", ".join(f"{name} ({n})" for name, n in people(con, profile, day, day).items())
+        sections["Хто виходив на зв'язок"] = active or "Не вказано."
+    data = "\n\n".join(f"## {name}\n{text}" for name, text in sections.items())
+    head = headline_by_llm(profile, day, data) if method == "llm" else \
+        headline_by_code(con, profile, day, events, daily)
+    return f"{title}\n\n## Головне\n{head}\n\n{data}\n\n## Якість даних\n{quality(con, profile, day, events)}\n"
+
+
+def save_docx(markdown: str, path: Path) -&gt; None:
+    """Markdown → Word. На відміну від модуля 14, уміє таблиці."""
+    import docx
+
+    document, table = docx.Document(), None
+    for line in markdown.splitlines():
+        s = line.strip().replace("**", "")
+        if s.startswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if set("".join(cells)) &lt;= {"-"}:          # рядок |---|---|
+                continue
+            if table is None:
+                table = document.add_table(rows=0, cols=len(cells), style="Light Grid Accent 1")
+            for cell, value in zip(table.add_row().cells, cells):
+                cell.text = value
+            continue
+        table = None
+        if s.startswith("#"):
+            document.add_heading(s.lstrip("# "), level=len(s) - len(s.lstrip("#")))
+        elif s.startswith("- "):
+            document.add_paragraph(s[2:], style="List Bullet")
+        elif s:
+            document.add_paragraph(s)
+    document.save(path)
+
+
+def save(text: str, profile: Profile, day: str) -&gt; Path:
+    folder = Path(config.STORAGE_DIR) / "digests" / profile.key
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{day}.md"
+    path.write_text(text, encoding="utf-8")
+    save_docx(text, path.with_suffix(".docx"))
+    return path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--date", help="типово — останній день у базі")
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    day = args.date or last_day(con, profile.key)
+    if not day:
+        raise SystemExit("У базі немає записів цього профілю.")
+    text = make_digest(con, profile, day, args.method)
+    print(text)
+    print("💾", save(text, profile, day))</code></pre>
+<details class="code-box" id="code-journal-digest-py"><summary>🧩 Розбір коду: Щоденне зведення</summary>
+<p><strong>Як виконується:</strong> <code>make_digest()</code>: події дня + таблиця каналів + зміни за день і тиждень → розділ «Головне» → якість даних → <code>save()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>events_by_place()</code></td><td>Групує події: місце → категорія → кілька прикладів</td><td><code>examples</code> — скільки прикладів показати</td></tr>
+<tr><td><code>headline_by_code()</code></td><td>«Головне» без моделі</td><td>—</td></tr>
+<tr><td><code>headline_by_llm()</code></td><td>«Головне» від моделі. Зайве число — одна спроба переписати, потім попередження</td><td><code>data</code> — готові розділи, єдине джерело чисел</td></tr>
+<tr><td><code>quality()</code></td><td>Скільки поганих розпізнавань, подій без місця й без цитати</td><td><code>LOW_QUALITY</code> — поріг з <code>audio.py</code></td></tr>
+<tr><td><code>make_digest()</code></td><td>Збирає все разом</td><td><code>day</code> — дата; <code>method</code> — <code>rules</code> або <code>llm</code></td></tr>
+<tr><td><code>save()</code>, <code>save_docx()</code></td><td>Markdown і Word з таблицями</td><td>—</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.digest --profile ham --date 2026-12-03</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.digest --profile ham --date 2026-12-03</code></p>
+<pre class="out wide"># Аматорський радіожурнал: зведення за 2026-12-03
+
+## Головне
+- Сеансів за день: 4 (попереднього дня: 5)
+- Найактивніше: 7.120 — 2
+- Уперше за весь час: нічого
+
+## Події за місцями
+### Світлогірськ
+- **зв'язок** (2): 08:46 — Загальний виклик, передаю зі Світлогірська.; 15:12 — Всім на частоті, працюю у Світлогірську. Хто чує?
+- **проходження** (1): 10:34 — В Светлогорську зараз глухо, проходження нема.
+### Вербівка
+- **завада** (1): 16:32 — Я з Вербівки, трещить так, що нікого не чую.
+
+## Частота, МГц
+| Частота, МГц | Разів | Записів | Днів | Уперше | Востаннє |
+|---|---|---|---|---|---|
+| 7.120 | 2 | 5 | 1 | 2026-12-03 15:12 | 2026-12-03 16:32 |
+| 28.500 | 1 | 3 | 1 | 2026-12-03 10:34 | 2026-12-03 10:36 |
+| 3.650 | 1 | 3 | 1 | 2026-12-03 08:46 | 2026-12-03 08:47 |
+
+## Зміни проти попереднього дня
+| Що | Назва | Зміна | 2026-12-02 | 2026-12-03 |
+|---|---|---|---|---|
+| Канали | 28.500 | повернулось | 0 | 1 |
+| Події | Вербівка · завада | повернулось | 0 | 1 |
+| Події | Світлогірськ · проходження | повернулось | 0 | 1 |
+
+## Зміни за тиждень
+⚠️ Періоди неповні: днів із записами 4 проти 7. Кількість порівнюй обережно.
+
+| Що | Назва | Зміна | 2026-11-20 — 2026-11-26 | 2026-11-27 — 2026-12-03 |
+|---|---|---|---|---|
+| Канали | 28.500 | нове | 0 | 3 |
+| Канали | 7.120 | частіше | 9 | 15 |
+| Канали | 145.500 | рідше | 6 | 2 |
+| Учасники | SP5DEMK | нове | 0 | 8 |
+| Учасники | UY2DEMF | нове | 0 | 8 |
+| Учасники | US4DEMD | рідше | 5 | 2 |
+| Події | Вербівка · завада | нове | 0 | 3 |
+| Події | Світлогірськ · проходження | нове | 0 | 3 |
+| Події | Підгірне · техніка | нове | 0 | 2 |
+| Події | Світлогірськ · зв'язок | частіше | 7 | 13 |
+
+## Хто виходив на зв'язок
+UR5DEMA (3), UT1DEMB (3), SP5DEMK (1), UY2DEMF (1)
+
+## Якість даних
+- Записів: 11, з них погано розпізнаних: 0
+- Подій без місця: 0 з 4
+- Подій без підтвердженої цитати: 0
+
+💾 storage\digests\ham\2026-12-03.md</pre>
+</details>
+<div class="done-criteria">ти вибрав три числа зі зведення і знайшов їх запитом до бази.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. «Головне» від моделі</h4>
+<p>Спершу потрібні події, знайдені моделлю (крок 4), потім:</p>
+<pre><code>python -m journal.digest --profile ham --date 2026-12-03 --method llm</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: розділ «Головне» <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
+<pre class="out wide">## Головне
+- У Вербівці о 16:32 знову скаржилися на заваду: за тиждень це вже 3 випадки, раніше їх не було.
+- Частота 28.500 з'явилася вперше цього тижня і за сім днів працювала 3 рази.
+- За день 4 сеанси, найактивніша частота — 7.120 (2).</pre>
+</details>
+<p>Перевір, що запобіжник працює: у <code>PROMPT</code> тимчасово допиши «Додай прогноз кількості сеансів на завтра». Модель має вигадати число, а програма — його помітити. Є й сліпа зона: якщо вигадане число випадково є деінде в даних, перевірка його пропустить.</p>
+<div class="done-criteria">ти бачив попередження про зайве число і повернув промпт назад.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Дай прочитати людині</h4>
+<p>Відкрий <code>storage/digests/ham/2026-12-03.docx</code> і покажи комусь, хто не бачив проєкту. Спитай: «Що сьогодні головне? Що незрозуміло? Що зайве?»</p>
+<div class="done-criteria">записано 3 зауваження і виправлено щонайменше одне.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Звичний рівень замість одного тижня</h4>
+<p>Один минулий тиждень міг бути незвичайним. Порівнюй поточний із середнім за 4 попередні. Щоб перевірити, додай у <code>data/journal/generate.py</code> ще два тижні даних.</p>
+<div class="done-criteria">програма показує «зараз 11, зазвичай 2–3» і не реагує на один нетиповий тиждень.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Минулого тижня 2 випадки, цього 3. MIN_CHANGE = 3, MIN_SHARE = 0.5. Що покаже програма?","options":["частіше","нове","без змін","зникло"],"a":2,"why":"50% є, але різниця лише 1. Мають виконуватися обидві умови."},
+{"q":"Канал мовчав два тижні й знову запрацював. Який статус?","options":["повернулось","нове","частіше","без змін"],"a":0,"why":"В історії він є, тому він не новий."},
+{"q":"Скарги на воду зникли зі зведення. Що можна стверджувати?","options":["Аварію усунуто","Більше не згадувалося; чи вирішено — треба перевірити","Програма зламалася","Жителі задоволені"],"a":1,"why":"Відсутність згадок не доводить, що проблеми немає."},
+{"q":"Хто рахує числа у зведенні?","options":["LLM","LLM, а код перевіряє суму","Людина","SQL і код; LLM лише описує готові числа"],"a":3,"why":"Тому кожне число можна відтворити запитом."},
+{"q":"За перший тиждень є 4 дні даних, за другий — 7. Канал: 8 → 14 разів. Що робити?","options":["Писати «зросло на 75%»","Видалити перший тиждень","Зважити на неповний період: за день було 2 і стало 2","Помножити все на 10"],"a":2,"why":"8/4 = 2 і 14/7 = 2. Зростання пояснюється лише кількістю днів."},
+{"q":"Чому таблиці у зведенні обмежено за довжиною?","options":["Word не вміє довгих таблиць","Щоб людина прочитала головне, а дані вмістилися в контекст моделі","SQLite не повертає більше 20 рядків","Щоб приховати помилки"],"a":1,"why":"А рядок «…і ще N» чесно каже, що показано не все."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

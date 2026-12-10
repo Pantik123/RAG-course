@@ -13,7 +13,7 @@
 <div id="toc"></div>
 
 <h2>1. Що в тебе вже є</h2>
-<p>Якщо ти пройшов модулі 1–17, у тебе працює продукт <strong>situation-analyst</strong>. Ось як його частини складаються в одну систему:</p>
+<p>Якщо ти пройшов модулі 1–19, у тебе працює продукт <strong>situation-analyst</strong>. Ось як його частини складаються в одну систему:</p>
 <table>
 <tr><th>Шар</th><th>Файли</th><th>Відповідальність</th></tr>
 <tr><td>Налаштування</td><td><code>.env</code>, <code>config.py</code></td><td>Моделі, шляхи, провайдер (Ollama/Claude)</td></tr>
@@ -52,7 +52,10 @@ rank-bm25
 streamlit
 fastapi
 uvicorn
-# anthropic   ← розкоментуй, якщо використовуєш Claude API</code></pre>
+# anthropic        ← розкоментуй, якщо використовуєш Claude API
+# openai           ← OpenAI API (модуль 18)
+# pytest           ← автоматичні тести (модуль 19)
+# faster-whisper   ← розпізнавання аудіо (Проєкт 1, крок 2)</code></pre>
 
 <h2>2. Завдання фінального проєкту</h2>
 <div class="practice"><ul>
@@ -175,6 +178,20 @@ uvicorn
 <li><strong>Git і GitHub:</strong> гілки, pull request — для командної роботи над продуктом.</li>
 <li><strong>Тести:</strong> pytest — автоматичні тести для <code>chunker</code>, <code>compare.parse_number</code>, <code>match_facts</code>.</li>
 </ul>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Оцінювання</strong> — <a href="https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/" target="_blank" rel="noopener">docs.ragas.io</a><small>Готові метрики для RAG</small></li>
+<li><strong>Агенти</strong> — <a href="https://huggingface.co/learn/agents-course/unit1/introduction" target="_blank" rel="noopener">Hugging Face</a><small>Курс Hugging Face про LLM з інструментами</small></li>
+<li><strong>LLM глибше</strong> — <a href="https://huggingface.co/learn/llm-course/chapter1/1" target="_blank" rel="noopener">Hugging Face</a><small>Безкоштовний курс: від трансформерів до донавчання</small></li>
+<li><strong>Тести</strong> — <a href="https://docs.pytest.org/en/stable/getting-started.html" target="_blank" rel="noopener">docs.pytest.org</a><small>Перші кроки з <code>pytest</code></small></li>
+<li><strong>Вхід користувачів</strong> — <a href="https://docs.streamlit.io/develop/api-reference/user/st.login" target="_blank" rel="noopener">docs.streamlit.io</a><small>Авторизація у Streamlit</small></li>
+</ul>
+</section>
+
+<div class="tip"><span class="label">📻 Наступний крок</span><a href="p1.html">Проєкт 1 «Журнал подій»</a>: друга програма на тому самому фундаменті, але з базою записів, точними підрахунками й порівнянням локальної моделі з OpenAI API.</div>
 
 <h2>Підсумковий тест</h2>
 <div id="quiz"></div>

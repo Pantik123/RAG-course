@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проєкт 1 · Крок 2 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="p2" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Перетворити аудіозаписи на текст локально за допомогою Whisper|Обрати розмір моделі під свій ноутбук|Розуміти, що означає «впевненість» і чому їй не можна сліпо вірити|Побудувати ланцюжок з людською перевіркою: аудіо → чернетка → база"></header>
+<div id="toc"></div>
+
+<p>Частина записів надходить голосом. На цьому кроці програма навчиться слухати. Результат розпізнавання не потрапить у базу одразу: спершу його перегляне людина.</p>
+<p>Немає аудіо? Прочитай теорію, пройди тест і переходь до <a href="p3.html">кроку 3</a>. Решта проєкту працює і без цього.</p>
+
+<h2>1. Як працює розпізнавання</h2>
+<p>Whisper — відкрита модель, що перетворює звук на текст. Вона слухає уривки до 30 секунд і, як LLM, передбачає наступний токен, тільки спирається на звук. Звідси дві особливості: вона добре вгадує слова з контексту і так само впевнено <strong>вигадує</strong> текст там, де тиша або шум.</p>
+<div class="flow">
+  <div class="box">🎙️ wav / mp3</div><span class="arrow">→</span><div class="box">🔇 VAD<small>прибрати тишу</small></div><span class="arrow">→</span>
+  <div class="box hl">👂 Whisper<small>текст + впевненість</small></div><span class="arrow">→</span><div class="box">📄 CSV-чернетка</div><span class="arrow">→</span>
+  <div class="box hl">👤 Людина<small>виправляє, додає «хто»</small></div><span class="arrow">→</span><div class="box">🗄️ Імпорт</div>
+</div>
+<p>Використаємо <strong>faster-whisper</strong>: та сама модель, але працює швидше і потребує менше пам'яті.</p>
+
+<h2>2. Яку модель узяти</h2>
+<table>
+<tr><th>Модель</th><th>Завантаження</th><th>Коли</th></tr>
+<tr><td><code>tiny</code></td><td>близько 75 МБ</td><td>Перевірити, що все встановлено. Для української заслабка</td></tr>
+<tr><td><code>small</code></td><td>близько 490 МБ</td><td>Розумний початок для ноутбука</td></tr>
+<tr><td><code>medium</code></td><td>близько 1.5 ГБ</td><td>Краща якість, на процесорі помітно повільніше</td></tr>
+<tr><td><code>large-v3</code></td><td>близько 3 ГБ</td><td>Найкраща якість; бажана відеокарта</td></tr>
+</table>
+<p>Модель завантажується один раз, під час першого запуску. Далі все працює без інтернету.</p>
+
+<h2>3. Чого Whisper не знає</h2>
+<ul>
+<li><strong>Хто говорить.</strong> Це окрема задача (діаризація). У нас «хто» і «кому» дописує людина.</li>
+<li><strong>Коли й на якому каналі.</strong> Беремо з назви файлу: <code>2026-12-06_21-32-25_7.120.wav</code>.</li>
+<li><strong>Місцевих назв і позивних.</strong> Тому передаємо підказку <code>initial_prompt</code> з назвами місць профілю.</li>
+</ul>
+<div class="warn"><span class="label">⚠️ Впевненість — не точність</span>Число <code>0.83</code> означає «модель упевнена у своєму виборі», а не «83% слів правильні». Низьке значення — добрий привід перевірити запис. Високе — не привід не перевіряти: у назвах і позивних модель помиляється дуже впевнено.</div>
+
+<h2>4. А якщо через API</h2>
+<p>OpenAI теж розпізнає мовлення. На 10.12.2026 <code>gpt-transcribe</code> коштує $0.0045 за хвилину, <code>gpt-4o-mini-transcribe</code> — $0.003. Година записів на день — це $0.27 або $0.18. Мінус той самий, що й у мовної моделі: аудіо йде на чужий сервер, а голос — це персональні дані. Замінити довелося б лише функцію <code>transcribe()</code>.</p>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>faster-whisper</strong> — <a href="https://github.com/SYSTRAN/faster-whisper" target="_blank" rel="noopener">github.com</a><small>Параметри розпізнавання</small></li>
+<li><strong>Модель Whisper</strong> — <a href="https://huggingface.co/openai/whisper-small" target="_blank" rel="noopener">Hugging Face</a><small>Картка моделі: мови й обмеження</small></li>
+<li><strong>Розпізнавання мовлення</strong> — <a href="https://huggingface.co/learn/audio-course/chapter5/introduction" target="_blank" rel="noopener">Hugging Face</a><small>Розділ безкоштовного курсу про аудіо</small></li>
+<li><strong>WER</strong> — <a href="https://huggingface.co/learn/audio-course/chapter5/evaluation" target="_blank" rel="noopener">Hugging Face</a><small>Як рахують частку помилок у словах</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<p>Встанови: <code>pip install faster-whisper</code>, потім <code>pip freeze > requirements.txt</code>.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Запиши тестове аудіо</h4>
+<p>Увімкни диктофон і начитай 3–4 репліки зі свого CSV, кожну в окремий файл. Збережи в <code>data/journal/audio/</code> з назвою за шаблоном <code>РРРР-ММ-ДД_ГГ-ХХ-СС_канал.wav</code> (підійдуть також mp3, m4a, ogg, flac). Замість пробілу в назві каналу став підкреслення: <code>Канал_2</code>.</p>
+<div class="done-criteria">є щонайменше 3 файли, один із них — з фоновим шумом.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Модуль audio.py</h4>
+<pre data-file="journal/audio.py"><code>"""Аудіо → текст. Результат — CSV, який людина перевіряє ПЕРЕД імпортом у базу.
+
+    python -m journal.audio --profile ham data/journal/audio
+
+Назва файлу: РРРР-ММ-ДД_ГГ-ХХ-СС_канал.wav, наприклад 2026-12-06_21-32-25_7.120.wav
+"""
+import argparse
+import csv
+import math
+import os
+import re
+import time
+from pathlib import Path
+
+from analyst import config
+from journal.profiles import Profile, get_profile
+
+AUDIO = {".wav", ".mp3", ".m4a", ".ogg", ".flac"}
+NAME = re.compile(r"(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})_(.+)")
+LOW_QUALITY = 0.5
+MODEL = os.getenv("WHISPER_MODEL", "small")       # tiny | base | small | medium | large-v3
+DEVICE = os.getenv("WHISPER_DEVICE", "cpu")       # cpu | cuda
+LANGUAGE = os.getenv("WHISPER_LANGUAGE") or None  # uk, en…; порожньо — модель визначить сама
+
+
+def parse_name(path: Path) -&gt; dict:
+    m = NAME.fullmatch(path.stem)
+    if not m:
+        raise ValueError("назва не за шаблоном РРРР-ММ-ДД_ГГ-ХХ-СС_канал")
+    return {"дата": m[1], "час": f"{m[2]}:{m[3]}:{m[4]}", "канал": m[5].replace("_", " ")}
+
+
+def load_model():
+    from faster_whisper import WhisperModel       # pip install faster-whisper
+    return WhisperModel(MODEL, device=DEVICE, compute_type="int8")
+
+
+def transcribe(model, path: Path, hint: str = "") -&gt; tuple[str, float]:
+    """Повертає (текст, впевненість 0…1)."""
+    segments, _ = model.transcribe(str(path), language=LANGUAGE, vad_filter=True, beam_size=5,
+                                   initial_prompt=hint or None, condition_on_previous_text=False)
+    parts = list(segments)                        # робота йде саме тут: segments — генератор
+    if not parts:
+        return "", 0.0
+    length = sum(s.end - s.start for s in parts) or 1
+    logprob = sum(s.avg_logprob * (s.end - s.start) for s in parts) / length
+    return " ".join(s.text.strip() for s in parts), round(math.exp(logprob), 2)
+
+
+def already_done(folder: Path) -&gt; set[str]:
+    done = set()
+    for f in folder.glob("*.csv"):
+        with f.open(encoding="utf-8-sig", newline="") as fh:
+            done.update(row["джерело"] for row in csv.DictReader(fh, delimiter=";"))
+    return done
+
+
+def run(folder: Path, profile: Profile) -&gt; Path | None:
+    out_dir = Path(config.STORAGE_DIR) / "transcripts" / profile.key
+    out_dir.mkdir(parents=True, exist_ok=True)
+    done = already_done(out_dir)
+    files = [p for p in sorted(folder.iterdir()) if p.suffix.lower() in AUDIO and p.name not in done]
+    if not files:
+        print("Нових аудіофайлів немає.")
+        return None
+    model, rows = load_model(), []
+    hint = ", ".join(profile.places)              # підказка: які назви можуть звучати
+    for p in files:
+        try:
+            meta = parse_name(p)
+        except ValueError as e:
+            print(f"  ⚠️ {p.name}: {e}")
+            continue
+        start = time.time()
+        text, quality = transcribe(model, p, hint)
+        mark = "⚠️ перевір" if quality &lt; LOW_QUALITY else "ok"
+        print(f"  {p.name}: {time.time() - start:.1f} с, впевненість {quality:.2f} {mark}\n     {text[:100]}")
+        rows.append({**meta, "хто": "", "кому": "", "текст": text, "місце": "",
+                     "джерело": p.name, "якість": quality})
+    if not rows:
+        return None
+    out = out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}.csv"
+    with out.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter=";")
+        writer.writeheader()
+        writer.writerows(rows)
+    return out
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--profile", required=True)
+    args = parser.parse_args()
+    result = run(args.folder, get_profile(args.profile))
+    if result:
+        print(f"\n💾 {result}\nПеревір текст, допиши «хто» і «кому», потім:\n"
+              f"python -m journal.importer --profile {args.profile} {result}")</code></pre>
+<details class="code-box" id="code-journal-audio-py"><summary>🧩 Розбір коду: Аудіо → CSV</summary>
+<p><strong>Як виконується:</strong> <code>run()</code>: знайти нові файли → <code>parse_name()</code> → <code>transcribe()</code> → записати CSV, який перевірить людина. У базу цей модуль не пише.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>parse_name()</code></td><td>Бере дату, час і канал з назви файлу</td><td><code>NAME</code> — шаблон назви</td></tr>
+<tr><td><code>load_model()</code></td><td>Завантажує Whisper один раз на весь запуск</td><td><code>MODEL</code> — розмір; <code>DEVICE</code> — процесор чи відеокарта; <code>compute_type</code> — стиснення для економії пам'яті</td></tr>
+<tr><td><code>transcribe()</code></td><td>Текст і середня впевненість, зважена за довжиною уривків</td><td><code>hint</code> — слова, які можуть прозвучати; <code>LANGUAGE</code> — мова</td></tr>
+<tr><td><code>already_done()</code></td><td>Які файли вже розпізнано, щоб не робити двічі</td><td>—</td></tr>
+<tr><td><code>run()</code></td><td>Увесь процес і позначка «перевір»</td><td><code>LOW_QUALITY</code> — поріг цієї позначки</td></tr>
+</table></div>
+</details>
+<p>Допиши в <code>.env</code>:</p>
+<pre><code>WHISPER_MODEL=small
+WHISPER_LANGUAGE=uk
+WHISPER_DEVICE=cpu</code></pre>
+<pre><code>python -m journal.audio --profile ham data/journal/audio</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: модель tiny, англійський синтезований голос <span class="src real">✔ реальний запуск</span></summary>
+<pre class="out wide">  2026-12-06_21-32-25_7.120.wav: 1.1 с, впевненість 0.83 ok
+     Good evening everyone on the frequency. I am working from the village, strong interference on the wh
+  2026-12-06_21-40-00_14.200.wav: 0.8 с, впевненість 0.66 ok
+     I Replace the antenna cable. Please give me a report. 73 and goodbye.
+  ⚠️ badname.wav: назва не за шаблоном РРРР-ММ-ДД_ГГ-ХХ-СС_канал
+
+💾 storage\transcripts\ham\20261211_000647.csv</pre>
+<p>У другому записі прозвучало «I replace<strong>d</strong>», а модель почула «I Replace». Дрібниця, але саме так у записах змінюється зміст. Цей приклад доводить лише те, що ланцюжок працює. Якість української на своїх записах виміряй окремо, у завданні 4.</p>
+</details>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>WHISPER_LANGUAGE</code></td><td>Без нього модель сама визначає мову і може сплутати суржик з російською</td><td><code>uk</code>; для змішаних записів порівняй з порожнім</td></tr>
+<tr><td><code>WHISPER_DEVICE</code></td><td><code>cuda</code> — відеокарта NVIDIA, великі моделі працюють значно швидше</td><td>Почни з <code>cpu</code>: працює всюди</td></tr>
+<tr><td><code>vad_filter</code></td><td>Вирізає тишу, де модель схильна вигадувати</td><td>Лиши ввімкненим</td></tr>
+<tr><td><code>beam_size</code></td><td>Скільки варіантів фрази порівнює модель</td><td>5; 1 — швидше, але зазвичай гірше</td></tr>
+<tr><td><code>condition_on_previous_text</code></td><td><code>True</code> зв'язує уривки, але може зациклити помилку</td><td><code>False</code> для коротких реплік</td></tr>
+<tr><td><code>LOW_QUALITY</code></td><td>Нижче цього значення запис позначається «перевір»</td><td>Підбери на своїх записах</td></tr>
+</table></div></details>
+<div class="done-criteria">у <code>storage/transcripts/ham/</code> є CSV, а повторний запуск не розпізнає ті самі файли вдруге.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Перевір та імпортуй</h4>
+<p>Відкрий CSV у VS Code, прослухай записи, виправ текст, заповни «хто» і «кому». Потім виконай команду імпорту, яку підказала програма.</p>
+<p>Тестові записи змінять статистику, і в наступних кроках твої числа трохи відрізнятимуться від прикладів. Хочеш точного збігу — видали <code>storage/journal.db</code> і повтори імпорт трьох CSV з кроку 1.</p>
+<div class="done-criteria"><code>python -m journal.db</code> показує на стільки записів більше, скільки було файлів.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Виміряй помилку</h4>
+<p>Якість розпізнавання міряють показником WER: це частка слів, які довелося б замінити, додати або прибрати. Порівняй свій правильний текст із тим, що почула модель:</p>
+<pre data-file="playground/p2_wer.py"><code>import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+
+def wer(right: str, heard: str) -&gt; float:
+    """Частка помилок: (заміни + пропуски + зайві слова) / кількість слів в еталоні."""
+    a, b = ("".join(c for c in t.lower() if c.isalnum() or c in " '").split() for t in (right, heard))
+    row = list(range(len(b) + 1))                 # відстань Левенштейна, але за словами
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+    return row[-1] / len(a)
+
+
+pairs = [("I replaced the antenna cable", "I Replace the antenna cable."),
+         ("Працюю з Вербівки, сильна завада на всю смугу", "Працюю з Вербівки сильно завада на смугу")]
+for right, heard in pairs:
+    print(f"{wer(right, heard):.0%}  {heard}")</code></pre>
+<details class="code-box" id="code-playground-p2_wer-py"><summary>🧩 Розбір коду: Частка помилок розпізнавання</summary>
+<p><strong>Як виконується:</strong> Правильний і почутий тексти ділить на слова й рахує найменшу кількість правок між ними.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>wer()</code></td><td>Повертає частку: 0 — без помилок. Може перевищити 1, якщо модель додала багато зайвого</td><td><code>right</code> — еталон; <code>heard</code> — що почула модель</td></tr>
+<tr><td><code>pairs</code></td><td>Приклади для порівняння</td><td>Підстав свої тексти</td></tr>
+</table></div>
+</details>
+<details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python playground/p2_wer.py</code></p>
+<pre class="out wide">20%  I Replace the antenna cable.
+25%  Працюю з Вербівки сильно завада на смугу</pre>
+</details>
+<div class="done-criteria">у журналі є WER на твоїх записах для двох моделей, наприклад <code>tiny</code> і <code>small</code>.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Розпізнавання через API</h4>
+<p>Додай другу функцію <code>transcribe_openai(path)</code> і перемикач у <code>.env</code>. Виклик: <code>OpenAI().audio.transcriptions.create(model="gpt-transcribe", file=open(path, "rb"))</code>, текст — у полі <code>.text</code>. Впевненості у відповіді може не бути, тоді записуй <code>None</code>. Порівняй WER.</p>
+<div class="done-criteria">ті самі файли розпізнано двома способами, різницю WER і ціну записано в <code>docs/decisions.md</code>.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Чому розпізнаний текст не йде одразу в базу?","options":["База не приймає аудіо","Модель помиляється в назвах і позивних, а хто говорить, взагалі не визначає","Так швидше","CSV займає менше місця"],"a":1,"why":"Помилка в позивному створить у базі неіснуючу людину, і це вплине на всі звіти."},
+{"q":"Запис має впевненість 0.9. Що це означає?","options":["90% слів правильні","Перевіряти не треба","Файл гарної якості","Модель упевнена у своєму варіанті, але він може бути хибним"],"a":3,"why":"Впевненість — це самооцінка моделі. Точність міряють порівнянням з еталоном."},
+{"q":"Для чого vad_filter?","options":["Вирізає тишу, де модель схильна вигадувати текст","Перекладає українською","Визначає, хто говорить","Стискає файл"],"a":0,"why":"VAD — виявлення голосу в записі."},
+{"q":"Звідки програма бере час і канал?","options":["Whisper чує їх у записі","З дати зміни файлу","З назви файлу за шаблоном","Питає в LLM"],"a":2,"why":"Це метадані; надійніше зафіксувати їх під час запису."},
+{"q":"В еталоні 10 слів, модель 1 пропустила й 1 замінила. Який WER?","options":["10%","20%","80%","2%"],"a":1,"why":"(1 + 1) / 10 = 20%."},
+{"q":"Навіщо в initial_prompt назви місць?","options":["Щоб модель відповіла на питання","Щоб прискорити роботу","Щоб записати їх у базу","Щоб модель охочіше обирала ці слова, коли чує щось схоже"],"a":3,"why":"Підказка зміщує вибір на користь назв, яких модель інакше не очікує."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -89,6 +89,17 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Промпти</strong> — <a href="https://www.promptingguide.ai/" target="_blank" rel="noopener">Prompting Guide</a><small>Довідник технік, від простих до складних</small></li>
+<li><strong>Few-shot</strong> — <a href="https://www.promptingguide.ai/techniques/fewshot" target="_blank" rel="noopener">Prompting Guide</a><small>Як приклади змінюють відповідь</small></li>
+<li><strong>Промпти для відкритих моделей</strong> — <a href="https://huggingface.co/docs/transformers/tasks/prompting" target="_blank" rel="noopener">Hugging Face</a><small>Поради саме для моделей на зразок Qwen</small></li>
+<li><strong>Ін'єкція в промпт</strong> — <a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/" target="_blank" rel="noopener">genai.owasp.org</a><small>Загроза номер один у списку OWASP</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Модуль analyst/prompts.py</h4>
@@ -121,6 +132,15 @@ SEVERITY_PROMPT = """Визнач рівень загрози події: низ
 
 Подія: "{event}"
 Рівень:"""</code></pre>
+<details class="code-box" id="code-analyst-prompts-py"><summary>🧩 Розбір коду: Бібліотека промптів</summary>
+<p><strong>Як виконується:</strong> Тут немає виконуваного коду, лише шаблони. Інші модулі підставляють значення через <code>.format()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>ANALYST_SYSTEM</code></td><td>Постійна роль і правила; її передають у <code>system</code> майже всі модулі</td><td>Правило 5 захищає від команд, схованих у документах</td></tr>
+<tr><td><code>SUMMARY_PROMPT</code></td><td>Стискає один документ до тез. Використовується в довідках (модуль 14)</td><td><code>{n}</code> — кількість пунктів; <code>{date}</code>, <code>{source}</code> — звідки текст; <code>{text}</code> — сам текст</td></tr>
+<tr><td><code>SEVERITY_PROMPT</code></td><td>Визначає рівень загрози за прикладами (few-shot)</td><td><code>{event}</code> — подія</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out">Стисни зведення до {n} ключових пунктів.
 У кожному пункті — конкретний факт і число з тексту, якщо воно є.
@@ -156,6 +176,14 @@ print(ask(f"Проаналізуй це: {text}"))
 print("\n=== ХОРОШИЙ ПРОМПТ ===")
 prompt = SUMMARY_PROMPT.format(n=3, date="2026-12-09", source=path.name, text=text)
 print(ask(prompt, system=ANALYST_SYSTEM))</code></pre>
+<details class="code-box" id="code-playground-07_compare-py"><summary>🧩 Розбір коду: Поганий промпт проти хорошого</summary>
+<p><strong>Як виконується:</strong> Той самий текст надсилається двічі: з розмитим запитом і з чітким шаблоном.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td>Перший <code>ask()</code></td><td>Запит без ролі, формату й обмежень</td><td>—</td></tr>
+<tr><td>Другий <code>ask()</code></td><td>Шаблон <code>SUMMARY_PROMPT</code> разом із роллю <code>ANALYST_SYSTEM</code></td><td><code>n=3</code> — скільки пунктів хочемо</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">=== ПОГАНИЙ ПРОМПТ ===
 Цей текст є зведенням про стан охорони здоров'я у Світлогірській громаді.
@@ -267,6 +295,16 @@ if __name__ == "__main__":
             stable += len(set(got)) == 1
             print(f"  {'✅' if got[0] == expected else '❌'} {'/'.join(got):&lt;16} (очікую {expected:&lt;7}) {event}")
         print(f"  точність {correct}/{len(LABELED)}, стабільність {stable}/{len(LABELED)}")</code></pre>
+<details class="code-box" id="code-playground-07_ab-py"><summary>🧩 Розбір коду: A/B-тест промптів</summary>
+<p><strong>Як виконується:</strong> Для кожного з двох промптів: пройти всі події → порівняти відповідь з правильною → порахувати точність і стабільність.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>ZERO_SHOT</code></td><td>Робиться з <code>SEVERITY_PROMPT</code> вирізанням прикладів, тому решта тексту однакова і порівняння чесне</td><td>—</td></tr>
+<tr><td><code>LABELED</code></td><td>Еталон: подія і рівень, який поставила б людина</td><td>Що більше прикладів, то надійніший висновок</td></tr>
+<tr><td><code>level()</code></td><td>Знаходить у відповіді слово «низька», «середня» або «висока»</td><td><code>?</code> — модель відповіла не за форматом</td></tr>
+<tr><td>Подвійний цикл</td><td>Кожна подія запитується кілька разів</td><td><code>REPEATS</code> — скільки разів; <code>TEMPERATURE</code> — випадковість</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/07_ab.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">=== zero-shot (промпт 106 символів)

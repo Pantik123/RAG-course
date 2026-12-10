@@ -38,6 +38,9 @@
   <div class="box">📄 Відповідь · Довідка · Зміни</div>
 </div>
 
+<h3>І перший самостійний проєкт: «Журнал подій»</h3>
+<p>Після основного курсу ти за шість кроків напишеш другу програму. Вона приймає записи розмов або звернень (CSV чи аудіо), складає базу, щодня робить зведення, показує, скільки разів працював кожен канал і що змінилося за тиждень. Один код працює на трьох темах: аматорський радіожурнал, навчання рятувальників, звернення громадян. Усе робиться двома способами, з локальною моделлю та через OpenAI API, щоб ти сам вибрав кращий. <a href="modules/p1.html">Переглянути крок 1</a>.</p>
+
 <h2>Для кого цей курс і як його проходити</h2>
 <div class="cards">
   <div class="card"><h3>🌱 Ніколи не програмував(ла) ШІ</h3>
@@ -52,9 +55,11 @@
   <li><strong>Практичні завдання</strong> — ти пишеш код у <em>своєму</em> проєкті <code>situation-analyst</code> на ноутбуці. Кожне завдання має «критерій готовності» — як перевірити, що все вийшло. Познач завдання галочкою, коли виконаєш. Усередині завдань є згорнуті блоки:
     <ul>
       <li><strong>🖥️ Приклад результату</strong> — з чим порівняти свій вивід. Спершу спробуй сам, потім розгортай. Позначка <span class="src real">✔ реальний запуск</span> або <span class="src real">✔ звірено з даними</span> — має збігтися; <span class="src approx">≈ орієнтовно</span> — відповідь моделі, вона щоразу інша, порівнюй зміст і формат, а не слова та числа схожості.</li>
+      <li><strong>🧩 Розбір коду</strong> — під кожним файлом: як він виконується, що робить кожна функція і за що відповідають параметри. Усе разом зібрано на сторінці <a href="modules/code.html">Карта коду</a>.</li>
       <li><strong>🎛️ Параметри</strong> — на що впливає кожне налаштування і з чого почати.</li>
       <li><strong>🚀 Покращення</strong> — додаткове завдання в кінці практики: експеримент або корисний інструмент для проєкту.</li>
     </ul></li>
+  <li><strong>🔗 Додатково</strong> — перевірені посилання за темою модуля: GeeksforGeeks, Hugging Face, офіційна документація. Необов'язково, але корисно, коли хочеш глянути на термін з іншого боку. Короткий перелік термінів — у <a href="#glossary">словничку</a>.</li>
   <li><strong>Тест</strong> — 6–8 питань з поясненням правильної відповіді. Ціль — ≥ 80%.</li>
   <li><strong>Позначка «пройдено»</strong> — прогрес зберігається у твоєму браузері.</li>
 </ol>
@@ -75,10 +80,11 @@
 │   │   └── 2026-12-09/       зведення «сьогодні»
 │   ├── eval_questions.json   тестові питання для оцінювання      (м.16)
 │   ├── eval_hard.json        складніші питання                   (м.16)
-│   └── facts_example/        еталонні факти для звірки           (м.13, 15)
+│   ├── facts_example/        еталонні факти для звірки           (м.13, 15)
+│   └── journal/              дані Проєкту 1                      (П.1)
 ├── analyst/                  ← ядро продукту (пакет Python)
 │   ├── config.py             налаштування                        (м.6)
-│   ├── llm.py                виклик LLM (Ollama або Claude)       (м.6)
+│   ├── llm.py                виклик LLM (Ollama, OpenAI, Claude)  (м.6, 18)
 │   ├── prompts.py            промпти                             (м.7)
 │   ├── embeddings.py         ембедінги                           (м.8)
 │   ├── loader.py             читання txt/pdf/docx                (м.10)
@@ -94,7 +100,19 @@
 ├── eval/run_eval.py          оцінювання якості                   (м.16)
 ├── app/
 │   ├── api.py                REST API (FastAPI)                  (м.17)
-│   └── ui.py                 веб-інтерфейс (Streamlit)           (м.17)
+│   ├── ui.py                 веб-інтерфейс (Streamlit)           (м.17)
+│   └── journal_ui.py         інтерфейс журналу                   (П.6)
+├── journal/                  ← Проєкт 1 «Журнал подій»
+│   ├── profiles.py           теми: категорії, місця, сленг       (П.1)
+│   ├── db.py, importer.py    база SQLite та імпорт CSV           (П.1)
+│   ├── audio.py              розпізнавання аудіо                 (П.2)
+│   ├── sessions.py, stats.py розмови й підрахунки                (П.3)
+│   ├── events.py, check.py   події та оцінка якості              (П.4)
+│   ├── changes.py, digest.py зміни і щоденне зведення            (П.5)
+│   └── search.py, ask.py, daily.py  пошук, питання, розклад      (П.6)
+├── docs/decisions.md         чому обрано саме ці технології      (м.18)
+├── incidents/                приклад: домен, репозиторій, сервіс (м.19)
+├── tests/                    автоматичні тести pytest            (м.19)
 ├── playground/               твої експерименти по модулях
 └── storage/                  база ChromaDB, кеш фактів, довідки</div>
 
@@ -105,8 +123,11 @@
 <tr><td>Редактор</td><td>VS Code</td><td>Безкоштовний, з розширенням Python і вбудованим терміналом.</td></tr>
 <tr><td>LLM локально</td><td>Ollama + Qwen 2.5 (7B / 3B)</td><td>Безкоштовно, офлайн, дані не покидають ноутбук. Qwen добре розуміє українську.</td></tr>
 <tr><td>LLM у хмарі (опційно)</td><td>Claude API</td><td>Значно розумніша модель, якщо дані можна надсилати в хмару. Перемикається одним рядком у <code>.env</code>.</td></tr>
+<tr><td>LLM у хмарі (для порівняння)</td><td>OpenAI API</td><td>Другий хмарний варіант. У модулі 18 підключаєш, у Проєкті 1 порівнюєш із локальною моделлю за якістю, часом і ціною.</td></tr>
 <tr><td>Ембедінги</td><td>bge-m3 через Ollama</td><td>Багатомовна модель, добре працює з українським текстом.</td></tr>
 <tr><td>Векторна БД</td><td>ChromaDB</td><td>Встановлюється через pip, зберігає дані у папці, підтримує фільтри за метаданими (датою!).</td></tr>
+<tr><td>База записів</td><td>SQLite</td><td>Один файл без сервера, вже є в Python. Точно рахує те, чого RAG рахувати не вміє.</td></tr>
+<tr><td>Аудіо → текст</td><td>faster-whisper</td><td>Розпізнає мовлення локально; розмір моделі обираєш під свій ноутбук.</td></tr>
 <tr><td>Валідація JSON</td><td>Pydantic</td><td>Гарантує, що відповідь LLM має потрібну структуру.</td></tr>
 <tr><td>Інтерфейс</td><td>Streamlit + FastAPI</td><td>Веб-інтерфейс на Python без HTML/JS; API для інтеграції з іншими системами.</td></tr>
 </table>
@@ -122,17 +143,28 @@
 <p>У папці курсу є <code>data/reports/</code> — зведення про обстановку у <strong>вигаданій</strong> Світлогірській громаді за два дні: <code>2026-12-02</code> (тиждень тому) і <code>2026-12-09</code> (сьогодні). Теми: енергетика, транспорт, охорона здоров'я, ЖКГ, економіка. Між датами навмисно закладено зміни (закриття мосту, зростання ГРВІ, ліквідація аварії тощо) — на них ти перевірятимеш свій аналізатор змін. Пізніше заміниш їх своїми реальними даними.</p>
 <p>Файли: <a href="data/reports/2026-12-02/energy.txt">приклад зведення</a> · <a href="data/eval_questions.json">тестові питання для оцінювання</a> · <a href="data/eval_hard.json">складніші питання</a> · <a href="data/facts_example/2026-12-09.json">еталонні факти</a></p>
 
-<h2>Словничок (коротко)</h2>
+<p>Для Проєкту 1 є окремі вигадані дані за два тижні: <a href="data/journal/ham.csv">радіожурнал</a> · <a href="data/journal/rescue.csv">навчання рятувальників</a> · <a href="data/journal/city.csv">звернення громадян</a>. Поруч лежать файли <code>*_truth.csv</code> з правильними відповідями.</p>
+
+<h2 id="glossary">Словничок (коротко)</h2>
 <table>
-<tr><td><strong>ШІ / AI</strong></td><td>Програми, що виконують завдання, які зазвичай потребують людського інтелекту.</td></tr>
-<tr><td><strong>LLM</strong></td><td>Велика мовна модель (Large Language Model) — нейромережа, що генерує текст, передбачаючи наступне слово.</td></tr>
-<tr><td><strong>Токен</strong></td><td>Шматочок тексту (частина слова), яким оперує LLM.</td></tr>
-<tr><td><strong>Промпт</strong></td><td>Текст-інструкція, яку ми даємо моделі.</td></tr>
-<tr><td><strong>Ембедінг</strong></td><td>Числовий вектор, що описує «сенс» тексту. Схожі за змістом тексти мають близькі вектори.</td></tr>
-<tr><td><strong>RAG</strong></td><td>Retrieval-Augmented Generation: спочатку знайти потрібні документи, потім дати їх LLM для відповіді.</td></tr>
-<tr><td><strong>Чанк</strong></td><td>Шматок документа, який індексується та знаходиться пошуком.</td></tr>
-<tr><td><strong>Векторна БД</strong></td><td>База, що зберігає ембедінги та швидко знаходить найближчі до запиту.</td></tr>
-<tr><td><strong>Галюцинація</strong></td><td>Впевнена, але вигадана відповідь моделі.</td></tr>
+<tr><th>Термін</th><th>Що це</th><th>У курсі</th><th>Додатково</th></tr>
+<tr><td><strong>ШІ / AI</strong></td><td>Програми, що виконують завдання, які зазвичай потребують людського інтелекту.</td><td><a href="modules/m01.html">Модуль 1</a></td><td><a href="https://www.geeksforgeeks.org/artificial-intelligence/what-is-artificial-intelligence-ai/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>LLM</strong></td><td>Велика мовна модель (Large Language Model) — нейромережа, що генерує текст, передбачаючи наступний токен.</td><td><a href="modules/m02.html">Модуль 2</a></td><td><a href="https://www.geeksforgeeks.org/artificial-intelligence/large-language-model-llm/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>Токен</strong></td><td>Шматочок тексту (частина слова), яким оперує LLM.</td><td><a href="modules/m02.html">Модуль 2</a></td><td><a href="https://huggingface.co/learn/llm-course/chapter6/5" target="_blank" rel="noopener">Hugging Face</a></td></tr>
+<tr><td><strong>Промпт</strong></td><td>Текст-інструкція, яку ми даємо моделі.</td><td><a href="modules/m07.html">Модуль 7</a></td><td><a href="https://www.promptingguide.ai/" target="_blank" rel="noopener">Prompting Guide</a></td></tr>
+<tr><td><strong>Галюцинація</strong></td><td>Впевнена, але вигадана відповідь моделі.</td><td><a href="modules/m02.html">Модуль 2</a></td><td><a href="https://developers.google.com/machine-learning/glossary" target="_blank" rel="noopener">Google</a></td></tr>
+<tr><td><strong>Ембедінг</strong></td><td>Числовий вектор, що описує «сенс» тексту. Схожі за змістом тексти мають близькі вектори.</td><td><a href="modules/m08.html">Модуль 8</a></td><td><a href="https://huggingface.co/blog/getting-started-with-embeddings" target="_blank" rel="noopener">Hugging Face</a></td></tr>
+<tr><td><strong>Косинусна схожість</strong></td><td>Число, що показує, наскільки два вектори дивляться в один бік. Ближче до 1 — схожіші.</td><td><a href="modules/m08.html">Модуль 8</a></td><td><a href="https://www.geeksforgeeks.org/dbms/cosine-similarity/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>RAG</strong></td><td>Retrieval-Augmented Generation: спочатку знайти потрібні документи, потім дати їх LLM для відповіді.</td><td><a href="modules/m03.html">Модуль 3</a></td><td><a href="https://www.geeksforgeeks.org/nlp/what-is-retrieval-augmented-generation-rag/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>Чанк</strong></td><td>Шматок документа, який індексується та знаходиться пошуком.</td><td><a href="modules/m10.html">Модуль 10</a></td><td><a href="https://www.pinecone.io/learn/chunking-strategies/" target="_blank" rel="noopener">Pinecone</a></td></tr>
+<tr><td><strong>Векторна БД</strong></td><td>База, що зберігає ембедінги та швидко знаходить найближчі до запиту.</td><td><a href="modules/m11.html">Модуль 11</a></td><td><a href="https://www.geeksforgeeks.org/data-science/what-is-a-vector-database/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>BM25</strong></td><td>Пошук за збігом слів, де рідкісні слова важать більше.</td><td><a href="modules/m16.html">Модуль 16</a></td><td><a href="https://www.geeksforgeeks.org/nlp/what-is-bm25-best-matching-25-algorithm/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>API</strong></td><td>Домовленість, за якою одна програма звертається до іншої.</td><td><a href="modules/m17.html">Модуль 17</a></td><td><a href="https://www.geeksforgeeks.org/node-js/rest-api-introduction/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>Агент</strong></td><td>LLM, яка сама вирішує, які інструменти викликати.</td><td><a href="modules/m18.html">Модуль 18</a></td><td><a href="https://huggingface.co/learn/agents-course/unit1/introduction" target="_blank" rel="noopener">Hugging Face</a></td></tr>
+<tr><td><strong>Сервіс</strong></td><td>Частина коду, що виконує дію користувача: взяти дані, застосувати правило, зберегти.</td><td><a href="modules/m19.html">Модуль 19</a></td><td><a href="https://martinfowler.com/eaaCatalog/serviceLayer.html" target="_blank" rel="noopener">Martin Fowler</a></td></tr>
+<tr><td><strong>Репозиторій (у коді)</strong></td><td>Клас, який дістає та зберігає об'єкти й приховує, де вони лежать.</td><td><a href="modules/m19.html">Модуль 19</a></td><td><a href="https://www.geeksforgeeks.org/system-design/repository-design-pattern/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
+<tr><td><strong>Чиста архітектура</strong></td><td>Правила програми в центрі, а база, веб та бібліотеки — зовні. Імпорти спрямовані лише всередину.</td><td><a href="modules/m19.html">Модуль 19</a></td><td><a href="https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html" target="_blank" rel="noopener">blog.cleancoder.com</a></td></tr>
+<tr><td><strong>DDD</strong></td><td>Підхід, за якого код будують навколо предметної області та мови людей, що в ній працюють.</td><td><a href="modules/m19.html">Модуль 19</a></td><td><a href="https://www.geeksforgeeks.org/system-design/domain-driven-design-ddd/" target="_blank" rel="noopener">GeeksforGeeks</a></td></tr>
 </table>
 
 <p>Забув, що робить якийсь параметр? Дивись <a href="modules/final.html">шпаргалку параметрів</a> у фінальному модулі (розділ 4).</p>

@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проєкт 1 · Крок 6 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="p6" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Розрізняти типи питань і спрямовувати кожне до свого інструмента|Поєднати точні фільтри з пошуком за змістом|Зібрати веб-інтерфейс і щоденний запуск за розкладом|Знати, що змінити, коли користувачів стане кілька"></header>
+<div id="toc"></div>
+
+<p>Останній крок: програма відповідає на питання, отримує інтерфейс і щодня працює сама.</p>
+
+<h2>1. Три питання — три шляхи</h2>
+<table>
+<tr><th>Питання</th><th>Тип</th><th>Хто відповідає</th></tr>
+<tr><td>«Скільки разів працювала 14.200 цього тижня?»</td><td><code>count</code></td><td>SQL</td></tr>
+<tr><td>«Що змінилося у Вербівці з минулого тижня?»</td><td><code>changes</code></td><td>Порівняння з кроку 5</td></tr>
+<tr><td>«Хто скаржився на завади?»</td><td><code>search</code></td><td>Фільтри + пошук</td></tr>
+</table>
+<p>Спершу питання перетворюється на <strong>план</strong>: тип, канал, місце, категорія, період. План складають правила або LLM, але виконує його завжди код.</p>
+<div class="flow">
+  <div class="box">❓ Питання</div><span class="arrow">→</span><div class="box hl">🧭 План<small>правила або LLM</small></div><span class="arrow">→</span>
+  <div class="box">⚙️ Код<small>дати, SQL, пошук</small></div><span class="arrow">→</span><div class="box hl">💬 Текст<small>LLM, за бажанням</small></div><span class="arrow">→</span><div class="box">🔍 Перевірка чисел</div>
+</div>
+
+<h2>2. Чому LLM не пише SQL</h2>
+<p>Модель уміє писати SQL, і це популярний підхід («text-to-SQL»). Але запит, що виконався без помилки, ще не означає правильної відповіді: модель могла забути фільтр за профілем або порахувати репліки замість сеансів, і ти цього не помітиш. А ще текст із чужого запису може підштовхнути її до небажаного запиту.</p>
+<p>Наш план — це форма з п'ятьма полями. Він обмежує можливості, зате кожен шлях перевірено наперед. Вільний SQL доречний для аналітика, який уміє прочитати запит, і лише з доступом «тільки читання».</p>
+<p>Дати теж рахує код: «минулий тиждень» — слабке місце моделей, бо вони не знають, який сьогодні день.</p>
+
+<h2>3. Пошук: спершу фільтр, потім схожість</h2>
+<p>Перша версія пошуку в цьому проєкті на питання «Хто скаржився на завади?» повернула розмови без жодної завади: вони просто містили слово «хто». Виправили це трьома рішеннями:</p>
+<ol>
+<li><strong>Категорія в питанні — це фільтр.</strong> «Завади» є серед категорій, тому беремо саме ці розмови через SQL і не покладаємося на схожість.</li>
+<li><strong>Службові слова відкидаємо</strong> («хто», «на», «що»).</li>
+<li><strong>Порівнюємо основи слів</strong>: «завада», «завади», «заваду» → «завад».</li>
+</ol>
+<p>Ембедінги додають пошук за змістом: за «проблеми зі зв'язком» може знайтися «нікого не чую». Обидва списки зливаємо через RRF, як у <a href="m16.html">модулі 16</a>. Якщо Ollama вимкнена, пошук за словами працює й далі.</p>
+
+<h2>4. Якби користувачів було кілька</h2>
+<p>Наша версія — для однієї людини на одному комп'ютері. Ось що довелося б змінити, у порядку важливості:</p>
+<table>
+<tr><th>Що</th><th>Зараз</th><th>Для кількох користувачів</th><th>Чому</th></tr>
+<tr><td>Вхід</td><td>Немає, лише <code>localhost</code></td><td>Корпоративний вхід (OIDC): <code>st.login()</code> у Streamlit або проксі з автентифікацією; HTTPS</td><td>Без цього дані бачить уся мережа</td></tr>
+<tr><td>Права</td><td>Усім усе</td><td>Ролі: читач, оператор (імпорт), адміністратор; доступ до окремих профілів</td><td>Диспетчер міста не мусить бачити чужий журнал</td></tr>
+<tr><td>База</td><td>SQLite</td><td>PostgreSQL; для 2–3 людей може вистачити SQLite у режимі <code>WAL</code></td><td>Одночасний запис, резервні копії, права</td></tr>
+<tr><td>Довгі завдання</td><td>Чекаємо в інтерфейсі</td><td>Черга (RQ або Celery) і окремий процес-обробник</td><td>Розпізнавання аудіо не має зупиняти інших</td></tr>
+<tr><td>Модель</td><td>Ollama на ноутбуці</td><td>Сервер з відеокартою (vLLM) або API з лімітами на користувача</td><td>Запити стають у чергу</td></tr>
+<tr><td>Журнал дій</td><td>Немає</td><td>Хто, коли, що запитав, імпортував, змінив</td><td>Відповідальність і розбір помилок</td></tr>
+<tr><td>Виправлення</td><td>Прямо в CSV</td><td>Окрема таблиця правок: хто, було, стало</td><td>Двоє людей можуть виправити одне й те саме по-різному</td></tr>
+</table>
+<p>Аналітичний код (<code>sessions</code>, <code>changes</code>, <code>digest</code>, <code>ask</code>) майже не зміниться: усі модулі отримують готове з'єднання <code>con</code>. Якщо вирішиш підтримувати обидві бази, сховай запити за репозиторієм з <a href="m19.html">модуля 19</a>. У PostgreSQL доведеться замінити знаки <code>?</code> на <code>%s</code> і кілька функцій на зразок <code>INSERT OR IGNORE</code>.</p>
+
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Питання → SQL</strong> — <a href="https://huggingface.co/learn/cookbook/agent_text_to_sql" target="_blank" rel="noopener">Hugging Face</a><small>Інший підхід: модель сама пише запит. Порівняй ризики з нашим планом</small></li>
+<li><strong>Режим WAL</strong> — <a href="https://sqlite.org/wal.html" target="_blank" rel="noopener">SQLite</a><small>Читання під час запису</small></li>
+<li><strong>Розклад у Windows</strong> — <a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/schtasks-create" target="_blank" rel="noopener">learn.microsoft.com</a><small>Усі параметри <code>schtasks</code></small></li>
+<li><strong>PostgreSQL</strong> — <a href="https://www.postgresql.org/docs/current/tutorial.html" target="_blank" rel="noopener">postgresql.org</a><small>Коли користувачів стане кілька</small></li>
+</ul>
+</section>
+
+<h2>Практика</h2>
+<p>Нових бібліотек не треба: <code>rank-bm25</code> є з модуля 16, <code>streamlit</code> — з модуля 17.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Пошук</h4>
+<pre data-file="journal/search.py"><code>"""Пошук у розмовах: BM25 (слова) + ембедінги (зміст), злиті через RRF, як у модулі 16.
+
+    python -m journal.search --profile ham "негаразди з фідером"
+"""
+import argparse
+import re
+
+import numpy as np
+from rank_bm25 import BM25Okapi
+
+from analyst import config
+from analyst.embeddings import embed
+from journal.db import connect
+from journal.profiles import Profile, get_profile
+
+VECTORS = """CREATE TABLE IF NOT EXISTS vectors (
+    text_hash TEXT NOT NULL, model TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (text_hash, model))"""
+
+
+STOP = set("хто що де коли як чи який яка які на у в з зі із до від про по за та і й а не це цього було був є".split())
+
+
+def tokenize(text: str) -&gt; list[str]:
+    """Основи слів без закінчень: завада, завади, заваду → завад. Службові слова відкидаємо."""
+    return [w[:max(3, min(5, len(w) - 1))] for w in re.findall(r"[\w']+", text.lower().replace("’", "'"))
+            if w not in STOP]
+
+
+def candidates(con, profile: Profile, start: str, end: str, method: str = "rules",
+               place: str | None = None, channel: str | None = None,
+               category: str | None = None) -&gt; list[dict]:
+    """Фільтри — справа SQL. Шукаємо лише серед того, що підходить."""
+    rows = con.execute("""
+        SELECT s.*, e.place, e.category FROM sessions s
+        LEFT JOIN events e ON e.session_id = s.id AND e.method = ?
+        WHERE s.profile = ? AND s.start BETWEEN ? AND ?
+              AND (? IS NULL OR e.place = ?) AND (? IS NULL OR s.channel = ?)
+              AND (? IS NULL OR e.category = ?) ORDER BY s.start""",
+                       (method, profile.key, start, end + " 23:59:59", place, place, channel, channel,
+                        category, category))
+    return [dict(r) for r in rows]
+
+
+def vectors(con, rows: list[dict]) -&gt; np.ndarray:
+    """Ембедінги розмов. Пораховані зберігаємо в базі, щоб не рахувати вдруге."""
+    con.execute(VECTORS)
+    known = {r["text_hash"]: r["vector"] for r in
+             con.execute("SELECT text_hash, vector FROM vectors WHERE model = ?", (config.EMBED_MODEL,))}
+    new = {r["text_hash"]: r["text"] for r in rows if r["text_hash"] not in known}
+    if new:
+        for h, v in zip(new, embed(list(new.values()))):
+            known[h] = np.asarray(v, dtype=np.float32).tobytes()
+        with con:
+            con.executemany("INSERT OR REPLACE INTO vectors VALUES (?,?,?)",
+                            [(h, config.EMBED_MODEL, known[h]) for h in new])
+    return np.stack([np.frombuffer(known[r["text_hash"]], dtype=np.float32) for r in rows])
+
+
+def search(con, query: str, rows: list[dict], k: int = 5, semantic: bool = True) -&gt; list[dict]:
+    if not rows:
+        return []
+    scores = BM25Okapi([tokenize(r["text"]) for r in rows]).get_scores(tokenize(query))
+    rankings = [[i for i in np.argsort(-scores) if scores[i] &gt; 0]]
+    if semantic:
+        try:
+            m, q = vectors(con, rows), np.asarray(embed([query])[0], dtype=np.float32)
+            sims = m @ q / (np.linalg.norm(m, axis=1) * np.linalg.norm(q))
+            rankings.append(list(np.argsort(-sims)))
+        except Exception as e:                      # Ollama вимкнена або немає моделі ембедінгів
+            print(f"⚠️ Пошук за змістом недоступний ({type(e).__name__}), шукаю лише за словами.")
+    fused = {}
+    for ranking in rankings:
+        for rank, i in enumerate(ranking[:50], 1):
+            fused[i] = fused.get(i, 0) + 1 / (60 + rank)
+    return [rows[i] for i in sorted(fused, key=fused.get, reverse=True)[:k]]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("query")
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--words", action="store_true", help="лише за словами, без ембедінгів")
+    args = parser.parse_args()
+    con, profile = connect(), get_profile(args.profile)
+    everything = candidates(con, profile, "0000", "9999")
+    found = search(con, args.query, everything, semantic=not args.words)
+    if not found:
+        print("Нічого не знайдено.")
+    for s in found:
+        print(f"{s['start'][:16]} · {s['channel']} · {s['place']}\n   {s['text'].splitlines()[0]}")</code></pre>
+<details class="code-box" id="code-journal-search-py"><summary>🧩 Розбір коду: Пошук розмов</summary>
+<p><strong>Як виконується:</strong> <code>candidates()</code> відбирає розмови через SQL → <code>search()</code> упорядковує їх за словами і змістом.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>STOP</code>, <code>tokenize()</code></td><td>Відкидають службові слова й обрізають закінчення</td><td>—</td></tr>
+<tr><td><code>candidates()</code></td><td>Точні фільтри</td><td><code>start</code>, <code>end</code>, <code>place</code>, <code>channel</code>, <code>category</code>; <code>None</code> — не фільтрувати</td></tr>
+<tr><td><code>vectors()</code></td><td>Ембедінги розмов; готові бере з таблиці <code>vectors</code></td><td>Зміна <code>EMBED_MODEL</code> означає новий розрахунок</td></tr>
+<tr><td><code>search()</code></td><td>Зливає обидва списки через RRF. Якщо Ollama недоступна, лишаються слова</td><td><code>k</code> — скільки повернути; <code>semantic</code> — чи шукати за змістом</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.search --profile ham "негаразди з фідером" --words
+python -m journal.search --profile ham "негаразди з фідером"</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: лише за словами <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.search --profile ham "негаразди з фідером" --words</code></p>
+<pre class="out wide">2026-11-23 19:44 · 7.120 · Світлогірськ
+   UR5DEMA: Я в Светлогорську, КСВ гуляє, щось з фідером.
+2026-11-26 19:24 · 7.120 · Світлогірськ
+   UR5DEMA: Я у Світлогірську, КСВ гуляє, щось з фідером.
+2026-12-04 10:02 · 3.650 · Підгірне
+   UT7DEMC: Я з Підгірного, КСВ гуляє, щось з фідером.
+2026-11-30 20:16 · 3.650 · Підгірне
+   UT7DEMC: Я з Підгірного, КСВ гуляє, щось з фідером.</pre>
+<p>Пошук за словами бачить лише розмови, де є «фідер». Запитай «негаразди з антеною», і він не знайде нічого: такого слова в даних немає, хоча фідер — це кабель до антени. Саме тут мають допомогти ембедінги: порівняй з командою без <code>--words</code>.</p>
+</details>
+<div class="done-criteria">ти знайшов запит, де ембедінги допомагають, і запит, де вони лише додають зайве.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Питання</h4>
+<pre data-file="journal/ask.py"><code>"""Питання до журналу. Спершу план (що саме питають), потім код рахує або шукає.
+
+    python -m journal.ask --profile ham "Скільки разів працювала частота 14.200 цього тижня?"
+    python -m journal.ask --profile ham --method llm "Що змінилося у Вербівці?"
+"""
+import argparse
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from analyst.checks import unsupported_numbers
+from analyst.extract import _ask_model as ask_model
+from analyst.llm import ask as ask_llm
+from journal import changes, stats
+from journal.db import connect, last_day
+from journal.events import UNKNOWN, find_place, get_events
+from journal.importer import clean_channel
+from journal.profiles import Profile, get_profile
+from journal.search import candidates, search
+
+MAX_HITS = 10        # скільки розмов показувати й віддавати моделі
+
+PLAN_PROMPT = """Визнач, що саме питає користувач про журнал «{title}». Не відповідай на питання, лише склади план.
+- intent: count — скільки, як часто, коли, хто працював; changes — що змінилося, що нового; search — усе інше;
+- channel — один із: {channels}; або порожній рядок;
+- place — одне з: {places}; або порожній рядок;
+- category — одна з: {categories}; або порожній рядок;
+- period: today, yesterday, last7 (цей тиждень), prev7 (минулий тиждень) або all, якщо період не названо.
+Питання: {question}"""
+
+ANSWER_PROMPT = """Дай коротку відповідь на питання лише за даними нижче. Числа переписуй без змін.
+Якщо відповіді в даних немає — так і скажи. Для розмов став посилання [1], [2].
+«Зникло» означає «не згадувалося», а не «вирішено».
+
+Питання: {question}
+
+&lt;data&gt;
+{facts}
+&lt;/data&gt;"""
+
+
+class Plan(BaseModel):
+    intent: Literal["count", "changes", "search"]
+    channel: str = Field(description="канал або порожній рядок")
+    place: str = Field(description="місце або порожній рядок")
+    category: str = Field(description="категорія або порожній рядок")
+    period: Literal["today", "yesterday", "last7", "prev7", "all"]
+
+
+def known_channels(con, profile: Profile) -&gt; list[str]:
+    return [r[0] for r in con.execute("SELECT DISTINCT channel FROM sessions WHERE profile = ? ORDER BY channel",
+                                      (profile.key,))]
+
+
+def find_channel(question: str, known: list[str]) -&gt; str:
+    """'14,200' → '14.200'; 'Гарячу лінію' → 'Гаряча лінія'."""
+    m = re.search(r"\d+[.,]\d+", question)
+    if m:
+        return clean_channel(m[0])
+    words = re.findall(r"\w+", question.lower())
+
+    def said(part: str) -&gt; bool:                     # порівнюємо без закінчення слова
+        return part in words if part.isdigit() else any(w.startswith(part[:max(3, len(part) - 2)]) for w in words)
+    return next((c for c in known if all(said(p) for p in re.findall(r"\w+", c.lower()))), "")
+
+
+def plan_by_rules(question: str, profile: Profile, known: list[str]) -&gt; Plan:
+    low = question.lower().replace("’", "'")
+    intent = "changes" if re.search(r"змін|нового|нове\b|нові\b|порівня", low) else \
+        "count" if re.search(r"скільки|як часто|коли працю|хто працю", low) else "search"
+    period = "today" if "сьогодні" in low else "yesterday" if "вчора" in low else \
+        "last7" if intent == "changes" else "prev7" if re.search(r"минул\w+ тиж", low) else "last7" if "тиж" in low else "all"
+    place = find_place(question, profile)
+    category = next((c for c, words in profile.categories.items()
+                     if c[:-1] in low or any(w in low for w in words)), "")
+    return Plan(intent=intent, channel=find_channel(question, known), place="" if place == UNKNOWN else place,
+                category="" if intent == "changes" else category, period=period)
+
+
+def plan_by_llm(question: str, profile: Profile, known: list[str]) -&gt; Plan:
+    plan = ask_model(PLAN_PROMPT.format(title=profile.title, channels=", ".join(known), question=question,
+                                        places=", ".join(profile.places),
+                                        categories=", ".join(profile.categories)), Plan)
+    # модель могла написати назву по-своєму — приводимо до назв із бази
+    place = find_place(plan.place, profile)
+    plan.place = "" if place == UNKNOWN else place
+    plan.channel = find_channel(plan.channel, known) if plan.channel else ""
+    plan.category = plan.category if plan.category in profile.categories else ""
+    return plan
+
+
+def period_dates(name: str, today: str) -&gt; tuple[str, str]:
+    """Дати рахує код: моделі помиляються в календарі."""
+    return {"today": (today, today), "yesterday": (changes.shift(today, -1),) * 2,
+            "last7": changes.week(today), "prev7": changes.week(changes.shift(today, -7)),
+            "all": ("0000-01-01", today)}[name]
+
+
+def run_count(con, profile: Profile, plan: Plan, start: str, end: str, method: str) -&gt; str:
+    if plan.place or plan.category:
+        found = [e for e in get_events(con, profile, start, end, method, plan.place or None)
+                 if plan.category in ("", e["category"]) and plan.channel in ("", e["channel"])]
+        what = ", ".join(x for x in (plan.category, plan.place, plan.channel) if x)
+        lines = [f"{what}: {len(found)}"]
+        return "\n".join(lines + [f"- {e['start'][:16]} · {e['channel']} · {e['summary']}" for e in found[:10]])
+    rows = [r for r in stats.channels(con, profile, start, end) if plan.channel in ("", r["channel"])]
+    if not rows:
+        return f"{plan.channel or 'Усі канали'}: 0"
+    text = stats.channel_table(profile, rows)
+    if plan.channel and profile.track_people:
+        who = con.execute("""SELECT sender, COUNT(DISTINCT session_id) AS n FROM records
+                             WHERE profile = ? AND channel = ? AND ts BETWEEN ? AND ? AND sender != ''
+                             GROUP BY sender ORDER BY n DESC, sender""",
+                          (profile.key, plan.channel, start, end + stats.DAY_END))
+        text += "\n\nХто: " + ", ".join(f"{r['sender']} ({r['n']})" for r in who)
+    return text
+
+
+def answer(con, profile: Profile, question: str, method: str = "rules", today: str | None = None) -&gt; dict:
+    today = today or last_day(con, profile.key)
+    known = known_channels(con, profile)
+    plan = (plan_by_llm if method == "llm" else plan_by_rules)(question, profile, known)
+    place, channel = plan.place or None, plan.channel or None
+    start, end = period_dates(plan.period, today)
+
+    if plan.intent == "count":
+        facts = run_count(con, profile, plan, start, end, method)
+    elif plan.intent == "changes":
+        # один день порівнюємо з попереднім днем, усе інше — тиждень із попереднім тижнем
+        one_day = plan.period in ("today", "yesterday")
+        start, end = new = period_dates(plan.period if one_day else "last7", today)
+        step = -1 if one_day else -7
+        old = tuple(changes.shift(d, step) for d in new)
+        facts = changes.to_markdown(changes.compare(con, profile, old, new, method, place), show_same=bool(place))
+    else:
+        rows = candidates(con, profile, start, end, method, place, channel, plan.category or None)
+        if plan.category and len(rows) &lt;= MAX_HITS:
+            hits = rows                              # категорія відома, розмов небагато — віддаємо всі
+        else:
+            hits = search(con, question, rows, k=MAX_HITS, semantic=method == "llm")
+            if not hits and plan.category:
+                hits = rows[-MAX_HITS:]              # слів із питання немає — показуємо найновіші
+        facts = f"Показано розмов: {len(hits)} з {len(rows)}, що підходять під фільтри.\n\n" if hits else ""
+        facts += "\n\n".join(f"[{n}] {h['start'][:16]} · {h['channel']} · {h['place']}\n{h['text']}"
+                            for n, h in enumerate(hits, 1)) or "Нічого не знайдено."
+    text = ""
+    if method == "llm":
+        text = ask_llm(ANSWER_PROMPT.format(question=question, facts=facts), system="Відповідай українською.")
+        wrong = unsupported_numbers(text, facts + " " + question)
+        if wrong:
+            text += f"\n\n⚠️ Цих чисел немає в даних: {', '.join(f'{n:g}' for n in wrong)}"
+    return {"plan": plan, "period": (start, end), "facts": facts, "answer": text}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("question")
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    parser.add_argument("--today", help="який день вважати сьогоднішнім; типово — останній день у базі")
+    args = parser.parse_args()
+    res = answer(connect(), get_profile(args.profile), args.question, args.method, args.today)
+    print("План:", res["plan"], "\nПеріод:", " — ".join(res["period"]), "\n")
+    print(res["facts"])
+    if res["answer"]:
+        print("\n💬", res["answer"])</code></pre>
+<details class="code-box" id="code-journal-ask-py"><summary>🧩 Розбір коду: Питання → план → відповідь</summary>
+<p><strong>Як виконується:</strong> <code>answer()</code>: план (<code>plan_by_rules()</code> чи <code>plan_by_llm()</code>) → дати → один із трьох шляхів → дані → текст моделі з перевіркою чисел.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>Plan</code></td><td>П'ять полів, у які перетворюється питання</td><td><code>intent</code> — порахувати, порівняти чи знайти</td></tr>
+<tr><td><code>find_channel()</code></td><td>Упізнає канал у тексті попри відмінки</td><td><code>known</code> — канали, які справді є в базі</td></tr>
+<tr><td><code>plan_by_rules()</code></td><td>План за ключовими словами</td><td>—</td></tr>
+<tr><td><code>plan_by_llm()</code></td><td>План від моделі, назви зводяться до відомих базі</td><td>—</td></tr>
+<tr><td><code>period_dates()</code></td><td>Перетворює «last7» на дві дати</td><td><code>today</code> — від якого дня рахувати</td></tr>
+<tr><td><code>run_count()</code></td><td>Підрахунок каналів або подій</td><td>—</td></tr>
+<tr><td><code>answer()</code></td><td>Увесь шлях; повертає план, період, дані й текст</td><td><code>method</code>; <code>MAX_HITS</code> — межа знайдених розмов</td></tr>
+</table></div>
+</details>
+<pre><code>python -m journal.ask --profile ham "Скільки разів працювала частота 14.200 цього тижня?"
+python -m journal.ask --profile city "Як змінилася обстановка на Садовій з минулого тижня?"
+python -m journal.ask --profile rescue "Де знаходили постраждалих?"
+python -m journal.ask --profile ham --method llm "Що змінилося у Вербівці?"</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: перші три, без моделі <span class="src real">✔ реальний запуск</span></summary>
+<p><code>python -m journal.ask --profile ham "Скільки разів працювала частота 14.200 цього тижня?"</code></p>
+<pre class="out wide">План: intent='count' channel='14.200' place='' category='' period='last7' 
+Період: 2026-11-30 — 2026-12-06 
+
+| Частота, МГц | Разів | Записів | Днів | Уперше | Востаннє |
+|---|---|---|---|---|---|
+| 14.200 | 11 | 28 | 6 | 2026-11-30 15:10 | 2026-12-06 18:21 |
+
+Хто: SP5DEMK (8), UY2DEMF (8), UR5DEMA (3), UT1DEMB (3)</pre>
+<p><code>python -m journal.ask --profile city "Як змінилася обстановка на Садовій з минулого тижня?"</code></p>
+<pre class="out wide">План: intent='changes' channel='' place='Садова' category='' period='last7' 
+Період: 2026-11-30 — 2026-12-06 
+
+⚠️ Періоди неповні: днів із записами 6 проти 7. Кількість порівнюй обережно.
+
+| Що | Назва | Зміна | 2026-11-23 — 2026-11-29 | 2026-11-30 — 2026-12-06 |
+|---|---|---|---|---|
+| Канали | Застосунок | нове | 0 | 9 |
+| Канали | Гаряча лінія | рідше | 14 | 2 |
+| Канали | Сайт | без змін | 4 | 4 |
+| Події | ожеледиця | нове | 0 | 9 |
+| Події | вода | рідше | 14 | 2 |
+| Події | дороги | без змін | 4 | 4 |</pre>
+<p><code>python -m journal.ask --profile rescue "Де знаходили постраждалих?"</code></p>
+<pre class="out wide">План: intent='search' channel='' place='' category='постраждалий' period='all' 
+Період: 0000-01-01 — 2026-12-05 
+
+Показано розмов: 4 з 4, що підходять під фільтри.
+
+[1] 2026-11-24 12:43 · Канал 1 · Сектор А
+Пошук-1: База, знайшли умовного постраждалого в секторі А, при тямі.
+База: Прийняв, медик виходить до вас.
+Пошук-1: Чекаємо, накрили ковдрою.
+
+[2] 2026-11-26 15:29 · Канал 1 · Сектор А
+Пошук-1: База, знайшли умовного постраждалого в секторі А, при тямі.
+База: Прийняв, медик виходить до вас.
+Пошук-1: Чекаємо, накрили ковдрою.
+
+[3] 2026-12-01 11:42 · Канал 3 · Кар'єр
+Пошук-3: База, біля кар'єру людина, травма ноги, треба ноші.
+База: Зрозумів, ноші будуть за десять хвилин.
+
+[4] 2026-12-03 11:00 · Канал 3 · Кар'єр
+Пошук-3: База, возлє карьера людина, травма ноги, треба ноші.
+База: Зрозумів, ноші будуть за десять хвилин.</pre>
+</details>
+<p>Тепер постав 5 питань, які записав у кроці 1. Дивись насамперед на рядок «План»: якщо він хибний, відповідь теж буде хибною.</p>
+<details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
+<div class="params-wrap"><table>
+<tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
+<tr><td><code>--today</code></td><td>Який день вважати сьогоднішнім</td><td>Типово це останній день у базі: навчальні дані вже в минулому</td></tr>
+<tr><td><code>MAX_HITS</code></td><td>Скільки розмов показати й віддати моделі</td><td>10; більше — повніше, але довше й дорожче</td></tr>
+<tr><td><code>--method</code></td><td>Хто складає план, чиї події брати, чи писати зв'язну відповідь</td><td>Для <code>llm</code> спершу виконай крок 4 з <code>--method llm</code></td></tr>
+</table></div></details>
+<div class="done-criteria">щонайменше 4 з 5 твоїх питань отримали правильний план, а для решти записано причину.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Інтерфейс</h4>
+<pre data-file="app/journal_ui.py"><code>"""Веб-інтерфейс журналу. Запуск з кореня проєкту:
+    streamlit run app/journal_ui.py --server.address localhost"""
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import streamlit as st
+
+from journal import changes, digest, events, sessions, stats
+from journal.ask import answer
+from journal.db import connect, last_day
+from journal.importer import import_csv
+from journal.profiles import PROFILES
+
+st.set_page_config(page_title="Журнал подій", page_icon="📻", layout="wide")
+con = connect()
+
+with st.sidebar:
+    profile = PROFILES[st.selectbox("Тема", list(PROFILES), format_func=lambda k: PROFILES[k].title)]
+    method = st.radio("Спосіб аналізу", ["rules", "llm"],
+                      format_func={"rules": "Правила (миттєво)", "llm": "LLM (модель з .env)"}.get)
+    newest = last_day(con, profile.key)
+    day = st.date_input("День", date.fromisoformat(newest) if newest else date.today(),
+                        key=f"day_{profile.key}_{newest}").isoformat()
+
+st.title(f"📻 {profile.title}")
+tab_digest, tab_channels, tab_changes, tab_ask, tab_data = st.tabs(
+    ["📝 Зведення", "📊 Канали", "📈 Зміни", "🔎 Питання", "📂 Дані"])
+
+with tab_digest:
+    key = f"digest_{profile.key}_{day}_{method}"
+    # правила рахують миттєво, а модель запускаємо лише на вимогу
+    if method == "rules" or st.button("Сформувати зведення", type="primary"):
+        with st.spinner("Рахую…"):
+            st.session_state[key] = digest.make_digest(con, profile, day, method)
+    if key in st.session_state:
+        st.markdown(st.session_state[key])
+        path = digest.save(st.session_state[key], profile, day)
+        st.download_button("⬇️ Word", path.with_suffix(".docx").read_bytes(), f"{profile.key}_{day}.docx")
+
+with tab_channels:
+    days = st.slider("За скільки днів", 1, 30, 7)
+    start = changes.shift(day, 1 - days)
+    rows = stats.channels(con, profile, start, day)
+    if rows:
+        st.dataframe(rows, hide_index=True, column_config={
+            "channel": profile.channel_label, "sessions": "Разів", "records": "Записів",
+            "days": "Днів", "first": "Уперше", "last": "Востаннє"})
+        st.subheader("За годинами доби")
+        by_hour = stats.hours(con, profile, start, day)
+        st.bar_chart([{"година": h, "разів": by_hour.get(h, 0)} for h in range(24)], x="година", y="разів")
+    else:
+        st.info("За цей період записів немає.")
+
+with tab_changes:
+    place = st.selectbox("Місце", ["Усі місця", *profile.places])
+    chosen = None if place == "Усі місця" else place
+    result = changes.compare(con, profile, changes.week(changes.shift(day, -7)), changes.week(day), method, chosen)
+    st.markdown(changes.to_markdown(result, show_same=bool(chosen)))
+    st.caption("«Зникло» означає «більше не згадувалося», а не «вирішено».")
+
+with tab_ask:
+    question = st.text_input("Питання", placeholder=profile.examples[0])
+    st.caption("Приклади: " + " · ".join(profile.examples))
+    if question:
+        with st.spinner("Шукаю…"):
+            res = answer(con, profile, question, method, day)
+        if res["answer"]:
+            st.markdown(res["answer"])
+        with st.expander("Дані, на яких ґрунтується відповідь", expanded=not res["answer"]):
+            st.markdown(res["facts"].replace("\n", "  \n") if res["plan"].intent == "search" else res["facts"])
+        st.caption(f"Як зрозуміло питання: {res['plan']}, період {' — '.join(res['period'])}")
+
+with tab_data:
+    files = st.file_uploader("CSV із записами", type="csv", accept_multiple_files=True)
+    if files and st.button("Додати в базу"):
+        for f in files:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / Path(f.name).name
+                path.write_bytes(f.getvalue())
+                try:
+                    res = import_csv(path, profile, con)
+                except ValueError as e:
+                    st.error(str(e))
+                    continue
+            st.write(f"{f.name}: додано {res['added']}, дублікатів {res['duplicates']}")
+            for e in res["errors"]:
+                st.warning(e)
+        sessions.rebuild(profile, con)
+    if st.button("Проаналізувати нові записи"):
+        with st.spinner("Аналізую…"):
+            st.success(f"Опрацьовано сеансів: {events.analyze(profile, method, con)}")
+    for table in ("records", "sessions", "events"):
+        st.write(table, con.execute(f"SELECT COUNT(*) FROM {table} WHERE profile = ?", (profile.key,)).fetchone()[0])</code></pre>
+<details class="code-box" id="code-app-journal_ui-py"><summary>🧩 Розбір коду: Інтерфейс журналу</summary>
+<p><strong>Як виконується:</strong> Файл виконується після кожної дії. Бічна панель задає тему, спосіб і день, а вкладки викликають функції пакета <code>journal</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td>Бічна панель, <code>st.sidebar</code></td><td>Вибір, спільний для всіх вкладок</td><td><code>method</code> — для <code>llm</code> спершу проаналізуй записи на вкладці «Дані»</td></tr>
+<tr><td>Вкладка «Зведення»</td><td><code>digest.make_digest()</code>; за правилами — відразу, моделлю — за кнопкою</td><td>—</td></tr>
+<tr><td>Вкладка «Канали»</td><td><code>stats.channels()</code> і графік за годинами</td><td><code>days</code> — за скільки днів</td></tr>
+<tr><td>Вкладка «Зміни»</td><td><code>changes.compare()</code> за тиждень</td><td><code>place</code> — усі місця або одне</td></tr>
+<tr><td>Вкладка «Питання»</td><td><code>answer()</code> і показ даних, на яких ґрунтується відповідь</td><td>—</td></tr>
+<tr><td>Вкладка «Дані»</td><td>Імпорт CSV, перебудова розмов, аналіз нових записів</td><td>—</td></tr>
+</table></div>
+</details>
+<pre><code>streamlit run app/journal_ui.py --server.address localhost</code></pre>
+<figure style="margin:1em 0"><img src="../assets/img/journal_ui.png" alt="Вікно програми: ліворуч вибір теми, способу аналізу й дня, праворуч вкладка «Зміни» з таблицею змін за тиждень" style="max-width:100%;border:1px solid var(--line);border-radius:10px"><figcaption><small>Так виглядає програма з навчальними даними.</small></figcaption></figure>
+<div class="done-criteria">у всіх трьох темах працюють усі вкладки, а зведення завантажується у Word.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Щоденний запуск</h4>
+<pre data-file="journal/daily.py"><code>"""Увесь щоденний цикл однією командою: нові файли → база → сеанси → події → зведення.
+
+    python -m journal.daily --profile ham
+
+Нові CSV клади в data/journal/inbox/&lt;профіль&gt;/. Після імпорту вони переїдуть у підпапку done.
+"""
+import argparse
+import shutil
+import time
+from pathlib import Path
+
+from journal import digest, events, sessions
+from journal.db import connect, last_day
+from journal.importer import import_csv
+from journal.profiles import Profile, get_profile
+
+INBOX = Path("data/journal/inbox")
+
+
+def run(profile: Profile, method: str = "rules", day: str | None = None) -&gt; Path | None:
+    con = connect()
+    inbox = INBOX / profile.key
+    done = inbox / "done"
+    done.mkdir(parents=True, exist_ok=True)
+    for path in sorted(inbox.glob("*.csv")):
+        try:
+            res = import_csv(path, profile, con)
+        except ValueError as e:                     # немає потрібних колонок — лишаємо файл на місці
+            print(f"❌ {e}")
+            continue
+        print(f"📥 {path.name}: +{res['added']}, дублікатів {res['duplicates']}, помилок {len(res['errors'])}")
+        for e in res["errors"]:
+            print("   ⚠️", e)
+        shutil.move(path, done / f"{time.strftime('%Y%m%d_%H%M%S')}_{path.name}")
+    print(f"🧩 Сеансів: {sessions.rebuild(profile, con)}")
+    print(f"🔎 Проаналізовано нових: {events.analyze(profile, method, con)}")
+    day = day or last_day(con, profile.key)
+    if not day:
+        print("У базі ще немає записів.")
+        return None
+    path = digest.save(digest.make_digest(con, profile, day, method), profile, day)
+    print(f"📝 Зведення за {day}: {path}")
+    return path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--method", choices=["rules", "llm"], default="rules")
+    parser.add_argument("--date")
+    args = parser.parse_args()
+    run(get_profile(args.profile), args.method, args.date)</code></pre>
+<details class="code-box" id="code-journal-daily-py"><summary>🧩 Розбір коду: Щоденний запуск журналу</summary>
+<p><strong>Як виконується:</strong> Файли з <code>inbox</code> → <code>import_csv()</code> → <code>sessions.rebuild()</code> → <code>events.analyze()</code> → <code>digest.make_digest()</code> → збереження.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>INBOX</code></td><td>Папка для нових файлів; для кожної теми своя підпапка</td><td>—</td></tr>
+<tr><td><code>shutil.move()</code></td><td>Переносить оброблений файл у <code>done</code> з позначкою часу</td><td>Файл без потрібних колонок лишається на місці</td></tr>
+<tr><td><code>run()</code></td><td>Увесь цикл; повторний запуск нічого не дублює</td><td><code>method</code> — <code>rules</code> або <code>llm</code>; <code>day</code> — за який день зведення</td></tr>
+</table></div>
+</details>
+<p>Поклади новий CSV у <code>data/journal/inbox/ham/</code> (наприклад, кілька рядків із датою 07.12.2026) і запусти:</p>
+<pre><code>python -m journal.daily --profile ham</code></pre>
+<details class="out-box"><summary>🖥️ Приклад результату: файл із двома записами <span class="src real">✔ реальний запуск</span></summary>
+
+<p><code>python -m journal.daily --profile ham</code></p>
+<pre class="out wide">📥 new.csv: +2, дублікатів 0, помилок 0
+🧩 Сеансів: 67
+🔎 Проаналізовано нових: 1
+📝 Зведення за 2026-12-07: storage\digests\ham\2026-12-07.md</pre>
+</details>
+<p>Щоб програма запускалася щодня о 7:00, додай завдання в Планувальник Windows (у PowerShell, одним рядком, зі своїм шляхом):</p>
+<pre><code>schtasks /Create /TN "Journal" /SC DAILY /ST 07:00 /TR "cmd /c cd /d C:\projects\situation-analyst &amp;&amp; .venv\Scripts\python -m journal.daily --profile ham >> storage\daily.log"</code></pre>
+<p>Прибрати завдання: <code>schtasks /Delete /TN "Journal"</code>.</p>
+<div class="done-criteria">новий файл переїхав у <code>done</code>, зведення за новий день з'явилося, а повторний запуск нічого не зіпсував.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Приймання проєкту</h4>
+<p>Повернися до таблиці вимог із <a href="p1.html">кроку 1</a> і перевір кожну на <em>своїх</em> даних за кілька днів. Потім зроби <code>git commit</code> і напиши короткий <code>README.md</code>: що це, як встановити, як запустити, які є обмеження.</p>
+<div class="done-criteria">інша людина встановила й запустила програму лише за твоїм README.</div></li>
+
+<li class="task upgrade" data-task="up1"><h4>🚀 Покращення. Тести для маршрутизатора</h4>
+<p>Створи <code>eval/journal_questions.json</code>: 20 питань з правильним планом (<code>intent</code>, <code>channel</code>, <code>place</code>, <code>period</code>). Напиши скрипт, який порівнює <code>plan_by_rules</code> і <code>plan_by_llm</code>, як <code>run_eval.py</code> з модуля 16.</p>
+<div class="done-criteria">є частка правильних планів для обох способів, і вона не падає після твоїх змін.</div></li>
+</ul></div>
+
+<div class="tip"><span class="label">🎉 Проєкт завершено</span>Ти пройшов увесь шлях: від вимог і бази до інтерфейсу, вимірювання якості й обґрунтованого вибору моделі. Далі заміни навчальні дані своїми й тиждень користуйся програмою щодня. Список того, що заважало, і є планом другої версії.</div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо перетворювати питання на план?","options":["Щоб відповідь була довшою","Щоб кожен тип питання потрапив до свого інструмента: SQL, порівняння або пошук","Так вимагає Streamlit","Щоб обійтися без бази"],"a":1,"why":"Один спосіб не може добре рахувати, порівнювати й шукати водночас."},
+{"q":"Головний ризик, коли LLM сама пише SQL?","options":["Запит виконається без помилок, але порахує не те","SQL застарів","База стане більшою","Модель не знає слова SELECT"],"a":0,"why":"Помилку синтаксису видно одразу, помилку змісту — ні."},
+{"q":"Хто визначає дати «минулого тижня»?","options":["LLM","Користувач вводить щоразу","Код, відносно сьогоднішнього дня","SQLite автоматично"],"a":2,"why":"Модель не знає поточної дати і помиляється в календарі."},
+{"q":"Питання «Хто скаржився на завади?», а в профілі є категорія «завада». Який шлях найнадійніший?","options":["10 найсхожіших розмов за ембедінгами","Донавчити модель","Віддати моделі весь журнал","Відфільтрувати події за цією категорією"],"a":3,"why":"Фільтр дає всі випадки, а пошук за схожістю — лише деякі."},
+{"q":"Програмою користуватимуться п'ятеро колег через мережу. Що зробити першим?","options":["Додати автентифікацію та HTTPS","Перейти на більшу модель","Змінити колір інтерфейсу","Додати GraphRAG"],"a":0,"why":"Streamlit сам по собі не питає, хто ти."},
+{"q":"Чому модулі отримують готове з'єднання con, а не відкривають файл бази самі?","options":["Так коротший код","Інакше SQLite не працює","Базу можна замінити або підставити тестову, не змінюючи аналітики","Щоб приховати шлях"],"a":2,"why":"Залежність передають ззовні, тому її легко замінити."},
+{"q":"Відповідь хибна. Куди дивитися спершу?","options":["У ваги моделі","На план: чи правильно визначено тип, місце й період","У файл requirements.txt","На розмір бази"],"a":1,"why":"Якщо план хибний, усе інше чесно виконало не те завдання."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

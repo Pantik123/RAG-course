@@ -74,6 +74,15 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Призначення пар</strong> — <a href="https://www.geeksforgeeks.org/dsa/hungarian-algorithm-assignment-problem-set-1-introduction/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Угорський алгоритм: як підібрати пари найкраще, а не по черзі</small></li>
+<li><strong>Косинусна схожість</strong> — <a href="https://www.geeksforgeeks.org/dbms/cosine-similarity/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Нагадування, що означає поріг 0.80</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Промпт довідки про зміни</h4>
@@ -96,6 +105,13 @@ change_pct — зміна числа у відсотках, розрахован
 
 ДАНІ ПОРІВНЯННЯ:
 {diff}"""</code></pre>
+<details class="code-box" id="code-analyst-prompts-py"><summary>🧩 Розбір коду: Промпт аналізу змін</summary>
+<p><strong>Як виконується:</strong> Використовує <code>changes_report()</code>. Модель отримує готове порівняння й лише пояснює його.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>CHANGES_PROMPT</code></td><td>Пояснює значення полів і задає розділи звіту</td><td><code>{diff}</code> — порівняння в JSON; <code>{old_human}</code>, <code>{new_human}</code> — дати словами</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Рядки промпта: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
@@ -249,6 +265,17 @@ if __name__ == "__main__":
     print("\n" + report)
     path = save(report, f"changes_{args.old_date}_{args.new_date}", docx=args.docx)
     print(f"\n💾 Збережено: {path}")</code></pre>
+<details class="code-box" id="code-analyst-compare-py"><summary>🧩 Розбір коду: Що змінилося між датами</summary>
+<p><strong>Як виконується:</strong> Факти двох дат → <code>match_facts()</code> (хто з ким пара) → <code>diff()</code> (що сталося з парою) → <code>table()</code> від коду + текст від моделі.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>match_facts()</code></td><td>Знаходить той самий об'єкт у двох датах за змістом назви. Пари розбирає від найсхожішої; кожен факт — лише в одній парі</td><td><code>threshold</code> — мінімальна схожість; нижча — більше хибних пар, вища — більше «нових» і «зниклих»</td></tr>
+<tr><td><code>parse_number()</code></td><td>Дістає число з «57,20 грн/л»</td><td><code>None</code>, якщо числа немає</td></tr>
+<tr><td><code>diff()</code></td><td>Розкладає пари: гірше, краще, змінилося, без змін; рахує відсоток</td><td><code>SEVERITY_RANK</code> — порядок рівнів загрози; <code>refresh</code> — витягти факти заново</td></tr>
+<tr><td><code>table()</code></td><td>Таблиця змін у Markdown, без участі моделі</td><td>—</td></tr>
+<tr><td><code>changes_report()</code></td><td>З'єднує текст моделі, таблицю і джерела</td><td>Повертає і звіт, і дані порівняння</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.compare 2026-12-02 2026-12-09 --docx</code></pre>
 <details class="out-box"><summary>🖥️ Підсумок і таблиця <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">📊 Підсумок: {'worsened': 6, 'improved': 4, 'changed': 5, 'new': 6, 'resolved': 0, 'unchanged': 0}
@@ -314,6 +341,14 @@ for threshold in (0.70, 0.80, 0.90):
     print(f"\n===== поріг {threshold}: пар {len(pairs)}, зникло {len(gone)}, нових {len(appeared)}")
     for fo, fn, s in sorted(pairs, key=lambda p: p[2]):
         print(f"  {s:.2f}  {fo['object']}  ⟷  {fn['object']}")</code></pre>
+<details class="code-box" id="code-playground-15_matching-py"><summary>🧩 Розбір коду: Підбір порога</summary>
+<p><strong>Як виконується:</strong> Той самий набір фактів зіставляється з трьома порогами.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>match_facts()</code></td><td>Повертає пари, зниклі та нові факти</td><td><code>threshold</code> — 0.70, 0.80, 0.90</td></tr>
+<tr><td><code>sorted(pairs, …)</code></td><td>Показує спершу найсумнівніші пари: саме їх і треба перевірити очима</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">===== поріг 0.7: пар 17, зникло 0, нових 6
   0.71  Автобусний маршрут №5  ⟷  Тролейбусний маршрут №2          ← помилка: різні маршрути
@@ -447,6 +482,15 @@ for name in old.keys() &amp; new.keys():                         # лише то
 
 print(*[text for _, text in sorted(rows, reverse=True)], sep="\n")
 print(f"\nПриховано як несуттєві (&lt; {args.min_pct:g}%): {', '.join(sorted(hidden)) or 'немає'}")</code></pre>
+<details class="code-box" id="code-playground-15_important-py"><summary>🧩 Розбір коду: Головні зміни</summary>
+<p><strong>Як виконується:</strong> Факти двох дат → спільні назви → відсоток зміни → відсів дрібного → оцінка «гірше» чи «краще».</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>facts()</code></td><td>Бере готові факти з папки або через <code>get_snapshot()</code></td><td><code>--facts</code> — папка з готовими фактами, тоді модель не потрібна</td></tr>
+<tr><td><code>direction()</code></td><td>Визначає, добра зміна чи погана: більше ДТП — гірше, більший запас — краще</td><td><code>MORE_IS_WORSE</code>, <code>LESS_IS_WORSE</code> — слова-ознаки</td></tr>
+<tr><td><code>level_changed</code></td><td>Зміну рівня загрози показуємо завжди, навіть якщо число майже те саме</td><td><code>--min-pct</code> — поріг для решти</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/15_important.py --facts data/facts_example
 python playground/15_important.py --facts data/facts_example --min-pct 25</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>

@@ -70,6 +70,17 @@ where={"$and": [{"date_int": {"$gte": 20261202}},               # діапазо
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Векторна база</strong> — <a href="https://www.geeksforgeeks.org/data-science/what-is-a-vector-database/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Чим відрізняється від звичайної</small></li>
+<li><strong>ChromaDB</strong> — <a href="https://docs.trychroma.com/docs/overview/introduction" target="_blank" rel="noopener">docs.trychroma.com</a><small>Офіційна документація</small></li>
+<li><strong>Фільтри</strong> — <a href="https://docs.trychroma.com/docs/querying-collections/metadata-filtering" target="_blank" rel="noopener">docs.trychroma.com</a><small>Оператори для <code>where</code>: <code>$and</code>, <code>$in</code>, <code>$gte</code></small></li>
+<li><strong>HNSW</strong> — <a href="https://www.pinecone.io/learn/series/faiss/hnsw/" target="_blank" rel="noopener">Pinecone</a><small>Як база шукає швидко, не порівнюючи з усіма</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <p>Встанови: <code>pip install chromadb</code> (може зайняти кілька хвилин).</p>
 <div class="practice"><ul>
@@ -144,6 +155,17 @@ def indexed_dates() -> list[str]:
 
 def delete_date(date: str) -> None:
     get_collection().delete(where={"date": date})</code></pre>
+<details class="code-box" id="code-analyst-store-py"><summary>🧩 Розбір коду: Робота з ChromaDB</summary>
+<p><strong>Як виконується:</strong> Індексація: чанки → <code>embed()</code> → <code>upsert</code>. Пошук: питання → <code>embed()</code> → <code>query</code> з фільтром → список збігів.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>get_collection()</code></td><td>Відкриває базу на диску або створює нову</td><td><code>COLLECTION</code> — назва набору; <code>hnsw:space</code> — міра відстані, у нас косинусна</td></tr>
+<tr><td><code>index_chunks()</code></td><td>Додає чанки порціями. <code>upsert</code> оновлює запис з тим самим <code>id</code>, а не дублює</td><td><code>batch_size</code> — розмір порції</td></tr>
+<tr><td><code>build_where()</code></td><td>Перетворює прості параметри на фільтр ChromaDB</td><td><code>date</code> — точна дата; <code>date_from</code>, <code>date_to</code> — період; <code>topic</code> — тема</td></tr>
+<tr><td><code>search()</code></td><td>Шукає найближчі чанки й перетворює відстань на схожість</td><td><code>k</code> — скільки; <code>**filters</code> — параметри для <code>build_where()</code></td></tr>
+<tr><td><code>indexed_dates()</code>, <code>delete_date()</code></td><td>Які дати вже в базі; видалити одну дату</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">&gt;&gt;&gt; from analyst.store import build_where
 &gt;&gt;&gt; build_where(date="2026-12-09")
@@ -198,6 +220,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     total = run(args.date, args.rebuild)
     print(f"✅ Готово. У базі {total} чанків. Дати: {indexed_dates()}")</code></pre>
+<details class="code-box" id="code-analyst-index-py"><summary>🧩 Розбір коду: Команда індексації</summary>
+<p><strong>Як виконується:</strong> <code>run()</code>: (видалити старе) → <code>load_reports()</code> → <code>chunk_documents()</code> → <code>index_chunks()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>run()</code></td><td>Увесь процес. Його ж викликають веб-інтерфейс, API і щоденний цикл</td><td><code>date</code> — лише одна дата; <code>rebuild</code> — стерти базу й почати заново</td></tr>
+<tr><td><code>delete_date()</code></td><td>Прибирає старі чанки дати, щоб після скорочення файлу не лишилося зайвих</td><td>—</td></tr>
+<tr><td><code>shutil.rmtree()</code></td><td>Видаляє папку бази. Зведення при цьому не зачіпає</td><td>Потрібно після зміни моделі ембедінгів</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.index
 python -m analyst.index          # вдруге — кількість чанків не зросла (upsert!)</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
@@ -242,6 +273,14 @@ show("Лише 2026-12-09", search(q, k=4, date="2026-12-09"))
 show("Лише 2026-12-02", search(q, k=4, date="2026-12-02"))
 show("Тема health, обидві дати", search("завантаженість лікарні", k=4, topic="health"))
 show("Діапазон дат", search("ціни на пальне", k=4, date_from="2026-12-02", date_to="2026-12-09"))</code></pre>
+<details class="code-box" id="code-playground-11_search-py"><summary>🧩 Розбір коду: Пошук з фільтрами</summary>
+<p><strong>Як виконується:</strong> Те саме питання виконується з різними фільтрами, щоб порівняти результати.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>show()</code></td><td>Друкує заголовок і знайдене: схожість, дату, файл, початок тексту</td><td><code>h['text'][:90]</code> — перші 90 символів</td></tr>
+<tr><td><code>search()</code></td><td>Пошук у базі</td><td><code>k</code> — кількість; <code>date</code>, <code>topic</code>, <code>date_from</code>, <code>date_to</code> — фільтри</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">=== Без фільтра ===
 0.634 | 2026-12-02 | transport.txt | '[2026-12-02 | ЗВЕДЕННЯ: ТРАНСПОРТ І ДОРОГИ]…'
@@ -297,6 +336,16 @@ print("Дати є на диску, але не в базі:", sorted(set(list_d
 print("Дати є в базі, але не на диску:", sorted({m["date"] for m in metas} - set(list_dates())) or "немає")
 print(f"Чанки, коротші за {MIN_CHARS} символів:", [m["id"] for m, t in zip(metas, texts) if len(t) &lt; MIN_CHARS] or "немає")
 print("Повністю однакові чанки:", len(texts) - len(set(texts)))</code></pre>
+<details class="code-box" id="code-playground-11_stats-py"><summary>🧩 Розбір коду: Ревізія бази</summary>
+<p><strong>Як виконується:</strong> Забирає з бази все й перевіряє: скільки чого, чи збігаються дати з диском, чи немає уламків і повторів.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>get_collection().get()</code></td><td>Читає записи без пошуку</td><td><code>include</code> — які поля повернути; без векторів швидше</td></tr>
+<tr><td><code>Counter</code></td><td>Рахує чанки за датою й темою</td><td>—</td></tr>
+<tr><td>Різниця <code>set</code></td><td>Показує дати, які є лише в одному місці</td><td>—</td></tr>
+<tr><td><code>MIN_CHARS</code></td><td>Коротші чанки вважаємо підозрілими</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/11_stats.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">Чанків у базі: 12

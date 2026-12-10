@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта коду · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="code" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<h1>🧩 Карта коду: що де виконується</h1>
+<p>Довідкова сторінка: який файл за що відповідає, що запускає кожна команда і які параметри найважливіші. Детальний розбір кожного файлу лежить у модулі, відразу під кодом, у блоці «🧩 Розбір коду». Читати все підряд не треба: повертайся сюди, коли забув, де що.</p>
+<div id="toc"></div>
+
+<h2>1. Як частини пов'язані</h2>
+<p>У проєкті дві програми на спільному фундаменті. Стрілка означає «передає дані».</p>
+<p><strong>Аналітик обстановки</strong> (модулі 6–17) працює з документами за датами:</p>
+<div class="flow">
+  <div class="box">loader<small>читає файли</small></div><span class="arrow">→</span><div class="box">chunker<small>ріже на чанки</small></div><span class="arrow">→</span>
+  <div class="box">embeddings<small>робить вектори</small></div><span class="arrow">→</span><div class="box">store<small>зберігає, шукає</small></div><span class="arrow">→</span>
+  <div class="box hl">rag<small>відповідає</small></div>
+</div>
+<div class="flow">
+  <div class="box">loader</div><span class="arrow">→</span><div class="box hl">extract<small>факти</small></div><span class="arrow">→</span>
+  <div class="box hl">briefing<small>довідка</small></div><span class="arrow">і</span><div class="box">compare<small>зміни</small></div>
+</div>
+<p><strong>Журнал подій</strong> (Проєкт 1) працює з короткими записами:</p>
+<div class="flow">
+  <div class="box">audio / importer<small>приймають записи</small></div><span class="arrow">→</span><div class="box">sessions<small>складає розмови</small></div><span class="arrow">→</span>
+  <div class="box hl">events<small>визначає події</small></div><span class="arrow">→</span><div class="box">stats, changes<small>рахують</small></div><span class="arrow">→</span>
+  <div class="box hl">digest, ask<small>зведення, відповіді</small></div>
+</div>
+<p>Блакитним позначено місця, де може працювати мовна модель. Усі вони звертаються до неї через один файл — <code>analyst/llm.py</code>.</p>
+
+<h2>2. Що запускає кожна команда</h2>
+<h3>Аналітик обстановки</h3>
+<table>
+<tr><th>Команда</th><th>Що виконується</th><th>Результат</th></tr>
+<tr><td><code>python -m analyst.index</code></td><td><code>loader</code> → <code>chunker</code> → <code>embeddings</code> → <code>store</code></td><td>База <code>storage/chroma</code></td></tr>
+<tr><td><code>python -m analyst.rag</code></td><td><code>store.search</code> → <code>prompts</code> → <code>llm</code> → <code>checks</code></td><td>Відповідь у терміналі</td></tr>
+<tr><td><code>python -m analyst.extract ДАТА</code></td><td><code>loader</code> → <code>llm</code> (факти) → <code>llm</code> (висновок)</td><td><code>storage/facts/ДАТА.json</code></td></tr>
+<tr><td><code>python -m analyst.briefing ДАТА</code></td><td><code>loader</code> → <code>llm</code> для кожного документа → <code>extract</code> → <code>llm</code></td><td><code>storage/briefs/brief_ДАТА.md</code></td></tr>
+<tr><td><code>python -m analyst.compare ДАТА1 ДАТА2</code></td><td><code>extract</code> двічі → <code>embeddings</code> → порівняння кодом → <code>llm</code></td><td><code>storage/briefs/changes_….md</code></td></tr>
+<tr><td><code>python -m analyst.daily</code></td><td><code>index</code> → <code>briefing</code> → <code>compare</code></td><td>Довідка і звіт про зміни</td></tr>
+<tr><td><code>python eval/run_eval.py</code></td><td>Для кожного питання: <code>store</code>, <code>retrieval</code>, <code>rag</code></td><td>Показники в <code>storage/eval</code></td></tr>
+<tr><td><code>streamlit run app/ui.py</code></td><td>Вкладки викликають <code>rag</code>, <code>extract</code>, <code>briefing</code>, <code>compare</code>, <code>index</code></td><td>Сторінка в браузері, порт 8501</td></tr>
+<tr><td><code>python -m uvicorn app.api:app</code></td><td>Ті самі функції за адресами HTTP</td><td>API, порт 8000</td></tr>
+</table>
+<h3>Журнал подій</h3>
+<p>До кожної команди <code>python -m journal.…</code>, крім <code>journal.db</code>, додається <code>--profile ham</code>, <code>rescue</code> або <code>city</code>.</p>
+<table>
+<tr><th>Команда</th><th>Що виконується</th><th>Результат</th></tr>
+<tr><td><code>python -m journal.audio ПАПКА</code></td><td>Whisper розпізнає нові файли</td><td>CSV-чернетка для перевірки</td></tr>
+<tr><td><code>python -m journal.importer ФАЙЛ</code></td><td>Очищення → запис у базу</td><td>Таблиця <code>records</code></td></tr>
+<tr><td><code>python -m journal.sessions</code></td><td>Записи → розмови</td><td>Таблиця <code>sessions</code></td></tr>
+<tr><td><code>python -m journal.events</code></td><td>Правила або <code>llm</code> → події</td><td>Таблиця <code>events</code></td></tr>
+<tr><td><code>python -m journal.check</code></td><td>Порівняння подій з еталоном</td><td>Частки правильних відповідей</td></tr>
+<tr><td><code>python -m journal.stats ДАТА1 ДАТА2</code></td><td>Запити SQL</td><td>Таблиця каналів</td></tr>
+<tr><td><code>python -m journal.changes</code></td><td>Тиждень проти попереднього тижня</td><td>Таблиця змін</td></tr>
+<tr><td><code>python -m journal.digest</code></td><td><code>events</code>, <code>stats</code>, <code>changes</code> → текст</td><td><code>storage/digests/ТЕМА/ДАТА.md</code> і <code>.docx</code></td></tr>
+<tr><td><code>python -m journal.ask "ПИТАННЯ"</code></td><td>План → <code>stats</code>, <code>changes</code> або <code>search</code></td><td>Дані та відповідь</td></tr>
+<tr><td><code>python -m journal.daily</code></td><td><code>importer</code> → <code>sessions</code> → <code>events</code> → <code>digest</code></td><td>Зведення за останній день</td></tr>
+<tr><td><code>streamlit run app/journal_ui.py</code></td><td>Вкладки викликають функції <code>journal</code></td><td>Сторінка в браузері</td></tr>
+</table>
+<h3>Облік заявок (приклад архітектури з модуля 19)</h3>
+<table>
+<tr><th>Команда</th><th>Що виконується</th><th>Результат</th></tr>
+<tr><td><code>python -m incidents.cli add</code> / <code>list</code> / <code>close</code></td><td><code>cli</code> → <code>service</code> → <code>domain</code> і <code>repository</code></td><td>База <code>storage/incidents.db</code></td></tr>
+<tr><td><code>python -m pytest tests -q</code></td><td>Кожен тест двічі: з пам'яттю і з SQLite</td><td>8 passed</td></tr>
+</table>
+
+<h2>3. Найважливіші параметри</h2>
+<p>Якщо результат не влаштовує, почни з цієї таблиці. Змінюй по одному параметру і щоразу вимірюй, що вийшло.</p>
+<table>
+<tr><th>Параметр</th><th>Де</th><th>Типово</th><th>За що відповідає</th><th>Коли змінювати</th></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td><code>.env</code></td><td>ollama</td><td>Хто відповідає: локальна модель чи хмара</td><td>Бракує якості або швидкості, а дані можна передавати</td></tr>
+<tr><td><code>CHAT_MODEL</code></td><td><code>.env</code></td><td>qwen2.5:7b</td><td>Яка локальна модель</td><td>Замало пам'яті — <code>qwen2.5:3b</code></td></tr>
+<tr><td><code>EMBED_MODEL</code></td><td><code>.env</code></td><td>bge-m3</td><td>Хто робить вектори</td><td>Рідко. Після зміни перебудуй базу: <code>--rebuild</code></td></tr>
+<tr><td><code>NUM_CTX</code></td><td><code>.env</code></td><td>8192</td><td>Скільки токенів модель бачить разом</td><td>Відповідь ігнорує початок тексту — збільш; бракує пам'яті — зменш</td></tr>
+<tr><td><code>temperature</code></td><td>виклик <code>ask()</code></td><td>0.2</td><td>Випадковість відповіді</td><td>0 — для фактів і JSON; більше — для ідей</td></tr>
+<tr><td><code>chunk_size</code></td><td><code>chunker.py</code></td><td>800</td><td>Розмір фрагмента в символах</td><td>Фрагменти обривають думку — збільш</td></tr>
+<tr><td><code>overlap</code></td><td><code>chunker.py</code></td><td>150</td><td>Скільки тексту повторюється в сусідніх фрагментах</td><td>Зв'язок між абзацами губиться — збільш</td></tr>
+<tr><td><code>k</code></td><td><code>rag.answer()</code></td><td>6</td><td>Скільки фрагментів отримує модель</td><td>Пропускає факти — збільш; повільно або плутається — зменш</td></tr>
+<tr><td><code>MIN_SCORE</code></td><td><code>rag.py</code></td><td>0.35</td><td>Мінімальна схожість, за якої варто відповідати</td><td>Часто «немає даних» — зменш; вигадує — збільш</td></tr>
+<tr><td><code>MATCH_THRESHOLD</code></td><td><code>compare.py</code></td><td>0.80</td><td>Чи це той самий об'єкт у двох датах</td><td>З'єднує різне — збільш; не впізнає те саме — зменш</td></tr>
+<tr><td><code>gap_minutes</code></td><td><code>profiles.py</code></td><td>10 / 3 / немає</td><td>Пауза, що розділяє розмови</td><td>Розмови злипаються — зменш; рвуться — збільш</td></tr>
+<tr><td><code>BATCH</code></td><td><code>events.py</code></td><td>4</td><td>Скільки розмов в одному запиті</td><td>Модель пропускає розмови — зменш</td></tr>
+<tr><td><code>MIN_CHANGE</code>, <code>MIN_SHARE</code></td><td><code>changes.py</code></td><td>3 і 0.5</td><td>Яку зміну вважати помітною</td><td>Забагато дрібниць — збільш</td></tr>
+<tr><td><code>WHISPER_MODEL</code></td><td><code>.env</code></td><td>small</td><td>Розмір моделі розпізнавання</td><td>Багато помилок — <code>medium</code>; повільно — <code>base</code></td></tr>
+</table>
+
+<h2>4. Покажчик файлів</h2>
+<p>Посилання веде просто до розбору. Якщо файл змінювався в кількох модулях, остання версія — у найпізнішому з них.</p>
+<h3>Пакет analyst: ядро основного продукту</h3>
+<table>
+<tr><th>Файл</th><th>Що робить</th><th>Де розібрано</th></tr>
+<tr><td><code>analyst/utils.py</code></td><td>Зміна у відсотках</td><td><a href="m05.html#code-analyst-utils-py">Модуль 5</a></td></tr>
+<tr><td><code>analyst/config.py</code></td><td>Налаштування проєкту; Налаштування з OpenAI</td><td><a href="m06.html#code-analyst-config-py">Модуль 6</a>, <a href="m18.html#code-analyst-config-py">Модуль 18</a></td></tr>
+<tr><td><code>analyst/llm.py</code></td><td>Єдина точка виклику моделі; Три постачальники за однією функцією</td><td><a href="m06.html#code-analyst-llm-py">Модуль 6</a>, <a href="m18.html#code-analyst-llm-py">Модуль 18</a></td></tr>
+<tr><td><code>analyst/prompts.py</code></td><td>Бібліотека промптів; Промпт для відповіді за документами; Промпти для фактів і висновку; Промпти довідок; Промпт аналізу змін</td><td><a href="m07.html#code-analyst-prompts-py">Модуль 7</a>, <a href="m12.html#code-analyst-prompts-py">Модуль 12</a>, <a href="m13.html#code-analyst-prompts-py">Модуль 13</a>, <a href="m14.html#code-analyst-prompts-py">Модуль 14</a>, <a href="m15.html#code-analyst-prompts-py">Модуль 15</a></td></tr>
+<tr><td><code>analyst/embeddings.py</code></td><td>Ембедінги й схожість</td><td><a href="m08.html#code-analyst-embeddings-py">Модуль 8</a></td></tr>
+<tr><td><code>analyst/loader.py</code></td><td>Читання документів</td><td><a href="m10.html#code-analyst-loader-py">Модуль 10</a></td></tr>
+<tr><td><code>analyst/chunker.py</code></td><td>Нарізка на чанки</td><td><a href="m10.html#code-analyst-chunker-py">Модуль 10</a></td></tr>
+<tr><td><code>analyst/store.py</code></td><td>Робота з ChromaDB</td><td><a href="m11.html#code-analyst-store-py">Модуль 11</a></td></tr>
+<tr><td><code>analyst/index.py</code></td><td>Команда індексації</td><td><a href="m11.html#code-analyst-index-py">Модуль 11</a></td></tr>
+<tr><td><code>analyst/rag.py</code></td><td>Питання → відповідь з джерелами; Виклик перевірки; Відповідь з гібридним пошуком</td><td><a href="m12.html#code-analyst-rag-py">Модуль 12</a>, <a href="m12.html#code-analyst-rag-py">Модуль 12</a>, <a href="m16.html#code-analyst-rag-py">Модуль 16</a></td></tr>
+<tr><td><code>analyst/checks.py</code></td><td>Перевірка чисел; Перевірка цитат</td><td><a href="m12.html#code-analyst-checks-py">Модуль 12</a>, <a href="m13.html#code-analyst-checks-py">Модуль 13</a></td></tr>
+<tr><td><code>analyst/extract.py</code></td><td>Текст → факти → висновок</td><td><a href="m13.html#code-analyst-extract-py">Модуль 13</a></td></tr>
+<tr><td><code>analyst/briefing.py</code></td><td>Генерація довідок</td><td><a href="m14.html#code-analyst-briefing-py">Модуль 14</a></td></tr>
+<tr><td><code>analyst/compare.py</code></td><td>Що змінилося між датами</td><td><a href="m15.html#code-analyst-compare-py">Модуль 15</a></td></tr>
+<tr><td><code>analyst/retrieval.py</code></td><td>Гібридний пошук</td><td><a href="m16.html#code-analyst-retrieval-py">Модуль 16</a></td></tr>
+<tr><td><code>analyst/daily.py</code></td><td>Щоденний цикл</td><td><a href="m17.html#code-analyst-daily-py">Модуль 17</a></td></tr>
+</table>
+<h3>Пакет journal: Проєкт 1</h3>
+<table>
+<tr><th>Файл</th><th>Що робить</th><th>Де розібрано</th></tr>
+<tr><td><code>journal/profiles.py</code></td><td>Опис тем</td><td><a href="p1.html#code-journal-profiles-py">Проєкт 1, крок 1</a></td></tr>
+<tr><td><code>journal/db.py</code></td><td>База SQLite</td><td><a href="p1.html#code-journal-db-py">Проєкт 1, крок 1</a></td></tr>
+<tr><td><code>journal/importer.py</code></td><td>CSV → база</td><td><a href="p1.html#code-journal-importer-py">Проєкт 1, крок 1</a></td></tr>
+<tr><td><code>journal/audio.py</code></td><td>Аудіо → CSV</td><td><a href="p2.html#code-journal-audio-py">Проєкт 1, крок 2</a></td></tr>
+<tr><td><code>journal/sessions.py</code></td><td>Записи → розмови</td><td><a href="p3.html#code-journal-sessions-py">Проєкт 1, крок 3</a></td></tr>
+<tr><td><code>journal/stats.py</code></td><td>Підрахунки</td><td><a href="p3.html#code-journal-stats-py">Проєкт 1, крок 3</a></td></tr>
+<tr><td><code>journal/events.py</code></td><td>Розмова → подія</td><td><a href="p4.html#code-journal-events-py">Проєкт 1, крок 4</a></td></tr>
+<tr><td><code>journal/check.py</code></td><td>Порівняння з еталоном</td><td><a href="p4.html#code-journal-check-py">Проєкт 1, крок 4</a></td></tr>
+<tr><td><code>journal/changes.py</code></td><td>Порівняння періодів</td><td><a href="p5.html#code-journal-changes-py">Проєкт 1, крок 5</a></td></tr>
+<tr><td><code>journal/digest.py</code></td><td>Щоденне зведення</td><td><a href="p5.html#code-journal-digest-py">Проєкт 1, крок 5</a></td></tr>
+<tr><td><code>journal/search.py</code></td><td>Пошук розмов</td><td><a href="p6.html#code-journal-search-py">Проєкт 1, крок 6</a></td></tr>
+<tr><td><code>journal/ask.py</code></td><td>Питання → план → відповідь</td><td><a href="p6.html#code-journal-ask-py">Проєкт 1, крок 6</a></td></tr>
+<tr><td><code>journal/daily.py</code></td><td>Щоденний запуск журналу</td><td><a href="p6.html#code-journal-daily-py">Проєкт 1, крок 6</a></td></tr>
+</table>
+<h3>Інтерфейси та оцінювання</h3>
+<table>
+<tr><th>Файл</th><th>Що робить</th><th>Де розібрано</th></tr>
+<tr><td><code>eval/run_eval.py</code></td><td>Оцінювання якості</td><td><a href="m16.html#code-eval-run_eval-py">Модуль 16</a></td></tr>
+<tr><td><code>app/ui.py</code></td><td>Веб-інтерфейс</td><td><a href="m17.html#code-app-ui-py">Модуль 17</a></td></tr>
+<tr><td><code>app/api.py</code></td><td>REST API; Перевірка стану</td><td><a href="m17.html#code-app-api-py">Модуль 17</a>, <a href="m17.html#code-app-api-py-2">Модуль 17</a></td></tr>
+<tr><td><code>app/journal_ui.py</code></td><td>Інтерфейс журналу</td><td><a href="p6.html#code-app-journal_ui-py">Проєкт 1, крок 6</a></td></tr>
+</table>
+<h3>Пакет incidents: приклад архітектури</h3>
+<table>
+<tr><th>Файл</th><th>Що робить</th><th>Де розібрано</th></tr>
+<tr><td><code>incidents/domain.py</code></td><td>Домен: заявка та її правила</td><td><a href="m19.html#code-incidents-domain-py">Модуль 19</a></td></tr>
+<tr><td><code>incidents/repository.py</code></td><td>Репозиторій: порт і два адаптери</td><td><a href="m19.html#code-incidents-repository-py">Модуль 19</a></td></tr>
+<tr><td><code>incidents/service.py</code></td><td>Сервіс: сценарії користувача</td><td><a href="m19.html#code-incidents-service-py">Модуль 19</a></td></tr>
+<tr><td><code>incidents/cli.py</code></td><td>Командний рядок</td><td><a href="m19.html#code-incidents-cli-py">Модуль 19</a></td></tr>
+<tr><td><code>tests/test_incidents.py</code></td><td>Тести сервісу</td><td><a href="m19.html#code-tests-test_incidents-py">Модуль 19</a></td></tr>
+</table>
+<h3>playground: досліди</h3>
+<table>
+<tr><th>Файл</th><th>Що робить</th><th>Де розібрано</th></tr>
+<tr><td><code>playground/04_hello.py</code></td><td>Перша розмова з моделлю</td><td><a href="m04.html#code-playground-04_hello-py">Модуль 4</a></td></tr>
+<tr><td><code>playground/04_check.py</code></td><td>Діагностика середовища</td><td><a href="m04.html#code-playground-04_check-py">Модуль 4</a></td></tr>
+<tr><td><code>playground/05_import.py</code></td><td>Імпорт власного модуля</td><td><a href="m05.html#code-playground-05_import-py">Модуль 5</a></td></tr>
+<tr><td><code>playground/05_numbers.py</code></td><td>Порівняння показників без ШІ</td><td><a href="m05.html#code-playground-05_numbers-py">Модуль 5</a></td></tr>
+<tr><td><code>playground/06_chat.py</code></td><td>Чат із пам'яттю</td><td><a href="m06.html#code-playground-06_chat-py">Модуль 6</a></td></tr>
+<tr><td><code>playground/06_temperature.py</code></td><td>Дослід із temperature</td><td><a href="m06.html#code-playground-06_temperature-py">Модуль 6</a></td></tr>
+<tr><td><code>playground/06_summary.py</code></td><td>Стислий виклад із поступовим виводом</td><td><a href="m06.html#code-playground-06_summary-py">Модуль 6</a></td></tr>
+<tr><td><code>playground/06_bench.py</code></td><td>Вплив налаштувань на швидкість і відповідь</td><td><a href="m06.html#code-playground-06_bench-py">Модуль 6</a></td></tr>
+<tr><td><code>playground/07_compare.py</code></td><td>Поганий промпт проти хорошого</td><td><a href="m07.html#code-playground-07_compare-py">Модуль 7</a></td></tr>
+<tr><td><code>playground/07_ab.py</code></td><td>A/B-тест промптів</td><td><a href="m07.html#code-playground-07_ab-py">Модуль 7</a></td></tr>
+<tr><td><code>playground/08_similarity.py</code></td><td>Матриця схожості</td><td><a href="m08.html#code-playground-08_similarity-py">Модуль 8</a></td></tr>
+<tr><td><code>playground/08_search.py</code></td><td>Пошук за змістом</td><td><a href="m08.html#code-playground-08_search-py">Модуль 8</a></td></tr>
+<tr><td><code>playground/08_cache.py</code></td><td>Кеш ембедінгів</td><td><a href="m08.html#code-playground-08_cache-py">Модуль 8</a></td></tr>
+<tr><td><code>playground/09_mini_rag.py</code></td><td>Весь RAG в одному файлі</td><td><a href="m09.html#code-playground-09_mini_rag-py">Модуль 9</a></td></tr>
+<tr><td><code>playground/09_k_sweep.py</code></td><td>Скільки фрагментів брати</td><td><a href="m09.html#code-playground-09_k_sweep-py">Модуль 9</a></td></tr>
+<tr><td><code>playground/10_chunks.py</code></td><td>Вплив розміру чанка</td><td><a href="m10.html#code-playground-10_chunks-py">Модуль 10</a></td></tr>
+<tr><td><code>playground/10_files.py</code></td><td>Перевірка читання docx і pdf</td><td><a href="m10.html#code-playground-10_files-py">Модуль 10</a></td></tr>
+<tr><td><code>playground/10_sweep.py</code></td><td>Перебір розміру й перекриття</td><td><a href="m10.html#code-playground-10_sweep-py">Модуль 10</a></td></tr>
+<tr><td><code>playground/11_search.py</code></td><td>Пошук з фільтрами</td><td><a href="m11.html#code-playground-11_search-py">Модуль 11</a></td></tr>
+<tr><td><code>playground/11_stats.py</code></td><td>Ревізія бази</td><td><a href="m11.html#code-playground-11_stats-py">Модуль 11</a></td></tr>
+<tr><td><code>playground/12_self_query.py</code></td><td>Період із запитання</td><td><a href="m12.html#code-playground-12_self_query-py">Модуль 12</a></td></tr>
+<tr><td><code>playground/13_evidence.py</code></td><td>Дві перевірки цитат поруч</td><td><a href="m13.html#code-playground-13_evidence-py">Модуль 13</a></td></tr>
+<tr><td><code>playground/14_check.py</code></td><td>Автоконтроль довідки</td><td><a href="m14.html#code-playground-14_check-py">Модуль 14</a></td></tr>
+<tr><td><code>playground/15_matching.py</code></td><td>Підбір порога</td><td><a href="m15.html#code-playground-15_matching-py">Модуль 15</a></td></tr>
+<tr><td><code>playground/15_important.py</code></td><td>Головні зміни</td><td><a href="m15.html#code-playground-15_important-py">Модуль 15</a></td></tr>
+<tr><td><code>playground/16_bm25_params.py</code></td><td>Перебір параметрів BM25</td><td><a href="m16.html#code-playground-16_bm25_params-py">Модуль 16</a></td></tr>
+<tr><td><code>playground/18_providers.py</code></td><td>Одне завдання різним моделям</td><td><a href="m18.html#code-playground-18_providers-py">Модуль 18</a></td></tr>
+<tr><td><code>playground/p1_sql.py</code></td><td>Перші запити</td><td><a href="p1.html#code-playground-p1_sql-py">Проєкт 1, крок 1</a></td></tr>
+<tr><td><code>playground/p2_wer.py</code></td><td>Частка помилок розпізнавання</td><td><a href="p2.html#code-playground-p2_wer-py">Проєкт 1, крок 2</a></td></tr>
+<tr><td><code>playground/p3_gap.py</code></td><td>Підбір паузи</td><td><a href="p3.html#code-playground-p3_gap-py">Проєкт 1, крок 3</a></td></tr>
+<tr><td><code>playground/p4_compare.py</code></td><td>Правила проти моделей</td><td><a href="p4.html#code-playground-p4_compare-py">Проєкт 1, крок 4</a></td></tr>
+</table>
+
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

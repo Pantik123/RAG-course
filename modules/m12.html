@@ -54,6 +54,16 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Покращення RAG</strong> — <a href="https://huggingface.co/learn/cookbook/advanced_rag" target="_blank" rel="noopener">Hugging Face</a><small>Переранжування та інші кроки</small></li>
+<li><strong>Оцінювання RAG</strong> — <a href="https://huggingface.co/learn/cookbook/rag_evaluation" target="_blank" rel="noopener">Hugging Face</a><small>Вступ до того, що зробиш у модулі 16</small></li>
+<li><strong>Вороже вкладення в документ</strong> — <a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/" target="_blank" rel="noopener">genai.owasp.org</a><small>Чому текст документа не можна вважати інструкцією</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Додай RAG_PROMPT у prompts.py</h4>
@@ -66,6 +76,13 @@
 - Після кожного твердження вказуй номер документа в квадратних дужках, напр. [2].
 - Якщо в документах є дані за різні дати — вказуй дату кожного факту; актуальною вважай найпізнішу.
 - Якщо відповіді в документах немає — напиши: "У наданих документах немає інформації про це"."""</code></pre>
+<details class="code-box" id="code-analyst-prompts-py"><summary>🧩 Розбір коду: Промпт для відповіді за документами</summary>
+<p><strong>Як виконується:</strong> Додається в кінець файлу промптів, його використовує <code>analyst/rag.py</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>RAG_PROMPT</code></td><td>Ставить контекст перед питанням, а правила — в кінець, де модель їх краще враховує</td><td><code>{context}</code> — знайдені фрагменти; <code>{question}</code> — питання</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Рядки промпта: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>На що впливає</th><th>Порада</th></tr>
@@ -146,6 +163,18 @@ if __name__ == "__main__":
         if not q:
             break
         print_answer(answer(q, **filters))</code></pre>
+<details class="code-box" id="code-analyst-rag-py"><summary>🧩 Розбір коду: Питання → відповідь з джерелами</summary>
+<p><strong>Як виконується:</strong> <code>answer()</code>: пошук → відсів несхожого → <code>format_context()</code> → промпт → модель → <code>extract_citations()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>MIN_SCORE</code></td><td>Поріг схожості. Якщо всі фрагменти нижчі, модель узагалі не запитуємо</td><td>Вищий — частіше «немає даних»; нижчий — більше ризик вигадки</td></tr>
+<tr><td><code>format_context()</code></td><td>Обгортає фрагменти в нумеровані теги з датою і джерелом</td><td>—</td></tr>
+<tr><td><code>extract_citations()</code></td><td>Знаходить у відповіді [1], [2, 3] і відкидає номери, яких не було</td><td><code>n_sources</code> — скільки джерел дали моделі</td></tr>
+<tr><td><code>answer()</code></td><td>Увесь шлях; повертає словник <code>answer</code>, <code>sources</code>, <code>cited</code></td><td><code>k</code> — скільки фрагментів; <code>**filters</code> — дата, період, тема</td></tr>
+<tr><td><code>print_answer()</code></td><td>Друкує відповідь і джерела, попереджає, якщо посилань немає</td><td>—</td></tr>
+<tr><td>Блок <code>__main__</code></td><td>Розбирає <code>--date</code>, <code>--from</code>, <code>--to</code>, <code>--topic</code> і веде діалог</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.rag --date 2026-12-09</code></pre>
 <p>Питання: «Чи працює міст через Сріблянку?», «Які ризики в охороні здоров'я?», «Скільки коштує ремонт мосту?», «Який рецепт борщу?»</p>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
@@ -249,6 +278,15 @@ q = "Що було з цінами на пальне тиждень тому?"
 period = parse_period(q, today="2026-12-09")
 print("Період:", period)
 print_answer(answer(q, **period))</code></pre>
+<details class="code-box" id="code-playground-12_self_query-py"><summary>🧩 Розбір коду: Період із запитання</summary>
+<p><strong>Як виконується:</strong> Питання → модель визначає дати (JSON) → ці дати стають фільтрами для <code>answer()</code>.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>SCHEMA</code></td><td>Форма відповіді: два текстові поля</td><td>Обидва в <code>required</code>, тому «немає» — це порожній рядок</td></tr>
+<tr><td><code>parse_period()</code></td><td>Просить модель визначити період і відкидає порожні значення</td><td><code>today</code> — сьогоднішня дата; без неї «тиждень тому» не порахувати</td></tr>
+<tr><td><code>answer(q, **period)</code></td><td><code>**</code> перетворює словник на параметри <code>date_from=…</code>, <code>date_to=…</code></td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">Період: {'date_from': '2026-12-02', 'date_to': '2026-12-02'}
 
@@ -310,6 +348,15 @@ if __name__ == "__main__":
         "Кількість ДТП зросла з 6 до 14, тобто на 133% [1].",
     ):
         print(unsupported_numbers(text, source) or "усі числа є в джерелі", "←", text)</code></pre>
+<details class="code-box" id="code-analyst-checks-py"><summary>🧩 Розбір коду: Перевірка чисел</summary>
+<p><strong>Як виконується:</strong> Дістати числа з відповіді → дістати числа з джерел → показати ті, яких у джерелах немає.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>_NUMBER</code></td><td>Шаблон числа, розуміє «3 000» і «57,20»</td><td>—</td></tr>
+<tr><td><code>numbers()</code></td><td>Усі числа тексту. Номери посилань [1] та пунктів списку спершу прибирає</td><td>—</td></tr>
+<tr><td><code>unsupported_numbers()</code></td><td>Числа з відповіді без відповідника в джерелах</td><td><code>tolerance</code> — дозволене відхилення; <code>ignore_below</code> — не перевіряти дрібні числа</td></tr>
+</table></div>
+</details>
 <pre><code>python -m analyst.checks</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">усі числа є в джерелі ← Міст закрито з 7 грудня, об'їзд довший на 12 км, ремонт триватиме 6 тижнів [1].
@@ -322,6 +369,13 @@ if __name__ == "__main__":
         alien = unsupported_numbers(result["answer"], "\n".join(h["text"] for h in result["sources"]))
         if alien:
             print("  ⚠️ Чисел немає в джерелах:", alien)</code></pre>
+<details class="code-box" id="code-analyst-rag-py"><summary>🧩 Розбір коду: Виклик перевірки</summary>
+<p><strong>Як виконується:</strong> Додається в <code>print_answer()</code> і попереджає про числа, яких немає у фрагментах.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>unsupported_numbers()</code></td><td>Порівнює відповідь з усіма знайденими фрагментами</td><td>Перевіряє наявність числа, а не те, чи стосується воно того самого</td></tr>
+</table></div>
+</details>
 <details class="params-box"><summary>🎛️ Параметри: на що впливають</summary>
 <div class="params-wrap"><table>
 <tr><th>Параметр</th><th>Якщо менше</th><th>Якщо більше</th><th>Порада</th></tr>

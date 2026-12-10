@@ -73,6 +73,16 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Чанкінг</strong> — <a href="https://www.pinecone.io/learn/chunking-strategies/" target="_blank" rel="noopener">Pinecone</a><small>Способи нарізки та їхні вади</small></li>
+<li><strong>PDF</strong> — <a href="https://pypdf.readthedocs.io/en/stable/user/extract-text.html" target="_blank" rel="noopener">pypdf.readthedocs.io</a><small>Чому з PDF виходить безлад і що можна зробити</small></li>
+<li><strong>Word</strong> — <a href="https://python-docx.readthedocs.io/en/latest/" target="_blank" rel="noopener">python-docx.readthedocs.io</a><small>Читання й створення .docx</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <p>Встанови бібліотеки: <code>pip install pypdf python-docx</code></p>
 <div class="practice"><ul>
@@ -150,6 +160,17 @@ if __name__ == "__main__":
     print(f"Завантажено документів: {len(docs)}; дати: {list_dates()}")
     for doc in docs[:3]:
         print(doc.meta)</code></pre>
+<details class="code-box" id="code-analyst-loader-py"><summary>🧩 Розбір коду: Читання документів</summary>
+<p><strong>Як виконується:</strong> Папка з датою → <code>read_file()</code> для кожного файлу → список об'єктів <code>Document</code> з текстом і метаданими.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>Document</code></td><td>Пара «текст + опис». Далі весь проєкт працює з нею, а не з файлами</td><td><code>meta</code> — словник з датою, джерелом, темою</td></tr>
+<tr><td><code>read_file()</code></td><td>Вибирає спосіб читання за розширенням</td><td>Для docx забирає і таблиці; скан без тексту дасть порожній рядок</td></tr>
+<tr><td><code>list_dates()</code></td><td>Назви папок, які є справжніми датами</td><td>Папку з іншою назвою пропустить</td></tr>
+<tr><td><code>load_reports()</code></td><td>Збирає документи й метадані, порожні пропускає з попередженням</td><td><code>root</code> — папка даних; <code>date</code> — лише одна дата</td></tr>
+<tr><td><code>date_int</code></td><td>Дата як число 20261209, щоб база могла порівнювати «від» і «до»</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">Завантажено документів: 10; дати: ['2026-12-02', '2026-12-09']
 {'date': '2026-12-02', 'date_int': 20261202, 'source': 'economy.txt', 'topic': 'economy', 'title': 'ЗВЕДЕННЯ: ЕКОНОМІКА І ЗАБЕЗПЕЧЕННЯ'}
@@ -220,6 +241,16 @@ def chunk_documents(docs: list[Document], chunk_size: int = 800,
 if __name__ == "__main__":
     sample = "Перше речення. Друге речення.\n\nДругий абзац трохи довший за перший."
     print(split_text(sample, chunk_size=40, overlap=10))</code></pre>
+<details class="code-box" id="code-analyst-chunker-py"><summary>🧩 Розбір коду: Нарізка на чанки</summary>
+<p><strong>Як виконується:</strong> Текст → абзаци → (задовгі — на речення) → склеювання до потрібного розміру → заголовок і метадані.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>split_text()</code>, перша частина</td><td>Ділить текст за порожніми рядками, а задовгий абзац — за кінцем речення</td><td><code>chunk_size</code> — бажаний розмір у символах</td></tr>
+<tr><td><code>split_text()</code>, друга частина</td><td>Додає одиниці в поточний чанк, доки влазять, потім починає новий</td><td><code>overlap</code> — скільки символів попереднього чанка повторити</td></tr>
+<tr><td><code>tail</code></td><td>Хвіст попереднього чанка; починається з цілого слова</td><td>Через нього чанк може бути трохи довшим за <code>chunk_size</code></td></tr>
+<tr><td><code>chunk_documents()</code></td><td>Нарізає всі документи й додає кожному чанку заголовок і номер</td><td><code>id</code> має вигляд <code>2026-12-09/health.txt#0</code> і не повторюється</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out">['Перше речення. Друге речення.', '…речення.\n\nДругий абзац трохи довший за перший.']</pre>
 <p>Просили перекриття 10 символів, а отримали «речення.» (8): код відкидає обірване на початку слово, щоб чанк не починався з «е речення».</p>
@@ -251,6 +282,15 @@ for size in (300, 800, 1500):
 
 chunks = chunk_documents(docs)
 print("\nПриклад чанка:\n", chunks[5].text, "\n", chunks[5].meta)</code></pre>
+<details class="code-box" id="code-playground-10_chunks-py"><summary>🧩 Розбір коду: Вплив розміру чанка</summary>
+<p><strong>Як виконується:</strong> Нарізає всі зведення трьома способами і друкує статистику, а потім показує один чанк цілком.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>chunk_documents()</code></td><td>Нарізка із заданими параметрами</td><td><code>chunk_size=size</code>; <code>overlap=size // 5</code> — 20% розміру</td></tr>
+<tr><td><code>lengths</code></td><td>Довжини чанків, з них рахуються середня й найбільша</td><td>—</td></tr>
+<tr><td><code>chunks[5]</code></td><td>Приклад: поглянь на заголовок і метадані</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide">size= 300: чанків= 40, середня довжина=261, макс=391
 size= 800: чанків= 12, середня довжина=654, макс=835
@@ -296,6 +336,13 @@ from pathlib import Path
 from analyst.loader import read_file
 print(read_file(Path("playground/test.docx")))
 print(read_file(Path("playground/test.pdf")))</code></pre>
+<details class="code-box" id="code-playground-10_files-py"><summary>🧩 Розбір коду: Перевірка читання docx і pdf</summary>
+<p><strong>Як виконується:</strong> Читає два тестові файли й друкує їхній текст.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>read_file()</code></td><td>Та сама функція, яку використовує індексація</td><td>Порожній вивід для pdf означає скан без текстового шару</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">ЗВЕДЕННЯ: ЕНЕРГЕТИКА
 
@@ -353,6 +400,15 @@ for size in (300, 500, 800, 1200):
         links = sum(any(a in c and b in c for c in chunks) for a, b in LINKS)
         print(f"{size:&gt;5} {overlap:&gt;7} {len(chunks):&gt;7} {sum(lengths) // len(chunks):&gt;8} "
               f"{max(lengths):&gt;5} {extra:&gt;8.0%} {links:&gt;6}/{len(LINKS)}")</code></pre>
+<details class="code-box" id="code-playground-10_sweep-py"><summary>🧩 Розбір коду: Перебір розміру й перекриття</summary>
+<p><strong>Як виконується:</strong> Вісім комбінацій <code>size</code> × <code>share</code>; для кожної рахуються кількість, довжина, повтори і збережені зв'язки.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>LINKS</code></td><td>Пари фраз, які мають опинитися в одному чанку, щоб на питання «чому» була відповідь</td><td>Для своїх даних склади власні пари</td></tr>
+<tr><td><code>extra</code></td><td>Частка тексту, що повторюється через перекриття</td><td>Більше перекриття — більша база і повільніша індексація</td></tr>
+<tr><td><code>links</code></td><td>Скільки пар справді потрапили в один чанк</td><td>Мета — максимум за невеликого розміру</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/10_sweep.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src real">✔ реальний запуск</span></summary>
 <pre class="out wide"> size overlap  чанків  середня  макс  повтори  зв’язки

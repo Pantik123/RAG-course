@@ -63,6 +63,18 @@
 </ul>
 </details>
 
+<section class="links-box" id="links">
+<h2>🔗 Додатково: де почитати більше</h2>
+<p>Це необов'язково: для практики й тесту вистачить матеріалу модуля. Потрібен інтернет. Сторінки англійською, крім позначених <span class="lang">укр</span>; браузер може їх перекласти.</p>
+<ul>
+<li><strong>Косинусна схожість</strong> — <a href="https://www.geeksforgeeks.org/dbms/cosine-similarity/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Формула з числовим прикладом</small></li>
+<li><strong>Ембедінги слів</strong> — <a href="https://www.geeksforgeeks.org/nlp/word-embeddings-in-nlp/" target="_blank" rel="noopener">GeeksforGeeks</a><small>Звідки взялася ідея</small></li>
+<li><strong>Ембедінги на практиці</strong> — <a href="https://huggingface.co/blog/getting-started-with-embeddings" target="_blank" rel="noopener">Hugging Face</a><small>Пошук за змістом крок за кроком</small></li>
+<li><strong>Наша модель</strong> — <a href="https://huggingface.co/BAAI/bge-m3" target="_blank" rel="noopener">Hugging Face</a><small>Картка <code>bge-m3</code></small></li>
+<li><strong>Порівняння моделей</strong> — <a href="https://huggingface.co/spaces/mteb/leaderboard" target="_blank" rel="noopener">Hugging Face</a><small>Рейтинг MTEB; дивись на багатомовні завдання</small></li>
+</ul>
+</section>
+
 <h2>Практика</h2>
 <div class="practice"><ul>
 <li class="task" data-task="t1"><h4>Завдання 1. Модуль analyst/embeddings.py</h4>
@@ -105,6 +117,17 @@ if __name__ == "__main__":
     v = embed_one("Міст закрито на ремонт")
     print("Розмір вектора:", len(v))
     print("Перші 5 чисел:", [round(x, 3) for x in v[:5]])</code></pre>
+<details class="code-box" id="code-analyst-embeddings-py"><summary>🧩 Розбір коду: Ембедінги й схожість</summary>
+<p><strong>Як виконується:</strong> Текст → <code>embed()</code> → вектор чисел → <code>cosine()</code> → наскільки близький зміст.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>embed()</code></td><td>Перетворює список текстів на список векторів</td><td><code>batch_size</code> — скільки текстів в одному запиті; <code>EMBED_MODEL</code> з налаштувань визначає модель</td></tr>
+<tr><td><code>embed_one()</code></td><td>Те саме для одного тексту</td><td>—</td></tr>
+<tr><td><code>cosine()</code></td><td>Схожість двох векторів: 1 — той самий напрямок, 0 — нічого спільного</td><td><code>a</code>, <code>b</code> — вектори тієї самої моделі</td></tr>
+<tr><td><code>most_similar()</code></td><td>Рахує схожість запиту з усіма текстами відразу (множення матриць) і бере найкращі</td><td><code>k</code> — скільки повернути</td></tr>
+<tr><td><code>np.argsort(-scores)</code></td><td>Номери елементів від найбільшого значення. Мінус перевертає порядок</td><td>—</td></tr>
+</table></div>
+</details>
 <p>Запуск: <code>python -m analyst.embeddings</code></p>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">Розмір вектора: 1024
@@ -140,6 +163,15 @@ print(" " * 4 + "".join(f"{j:>6}" for j in range(len(sentences))))
 for i, vi in enumerate(vecs):
     row = "".join(f"{cosine(vi, vj):6.2f}" for vj in vecs)
     print(f"{i:>3} {row}   {sentences[i]}")</code></pre>
+<details class="code-box" id="code-playground-08_similarity-py"><summary>🧩 Розбір коду: Матриця схожості</summary>
+<p><strong>Як виконується:</strong> Шість речень → шість векторів → таблиця, де в кожній клітинці схожість пари.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>embed()</code></td><td>Кодує всі речення одним запитом</td><td><code>sentences</code> — зміни речення і подивись на нові числа</td></tr>
+<tr><td><code>cosine()</code></td><td>Рахується для кожної пари; на діагоналі завжди 1</td><td>—</td></tr>
+<tr><td><code>:6.2f</code></td><td>Формат числа: 6 знаків завширшки, 2 після крапки</td><td>—</td></tr>
+</table></div>
+</details>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out wide">         0     1     2     3     4     5
   0   1.00  0.66  0.43  0.44  0.41  0.45   Знеструмлено три мікрорайони
@@ -172,6 +204,14 @@ while True:
         break
     for score, text in most_similar(q, paragraphs, k=3):
         print(f"\n{score:.3f}  {text[:200]}")</code></pre>
+<details class="code-box" id="code-playground-08_search-py"><summary>🧩 Розбір коду: Пошук за змістом</summary>
+<p><strong>Як виконується:</strong> Спершу збирає всі абзаци зведень, потім у циклі шукає найближчі до твого запиту.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td>Цикл по файлах</td><td>Ділить текст на абзаци й додає позначку дати й теми</td><td><code>len(par) &gt; 60</code> — відкидає заголовки</td></tr>
+<tr><td><code>most_similar()</code></td><td>Знаходить найближчі абзаци. Щоразу кодує всі абзаци заново, тому повільно; це виправить кеш</td><td><code>k=3</code> — скільки показати</td></tr>
+</table></div>
+</details>
 <p>Спробуй запити: «проблеми зі світлом», «захворюваність дітей», «де погрітися», «дефіцит», «Т-1012».</p>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">Абзаців: 50
@@ -245,6 +285,16 @@ if __name__ == "__main__":
         vectors, computed = embed_cached(paragraphs)
         print(f"Прохід {attempt}: текстів {len(vectors)}, пораховано заново {computed}, "
               f"{time.time() - start:.2f} c")</code></pre>
+<details class="code-box" id="code-playground-08_cache-py"><summary>🧩 Розбір коду: Кеш ембедінгів</summary>
+<p><strong>Як виконується:</strong> Для кожного тексту: порахувати ключ → є в кеші? узяти готове : порахувати і зберегти.</p>
+<div class="params-wrap"><table>
+<tr><th>Частина коду</th><th>Що робить</th><th>Основні параметри</th></tr>
+<tr><td><code>key()</code></td><td>Робить короткий відбиток з назви моделі й тексту</td><td>Змінився текст або <code>EMBED_MODEL</code> — зміниться ключ, і вектор порахується заново</td></tr>
+<tr><td><code>embed_cached()</code></td><td>Рахує лише відсутні вектори й повертає всі в початковому порядку</td><td><code>missing</code> — чого бракувало</td></tr>
+<tr><td><code>CACHE</code></td><td>Файл, де зберігаються вектори між запусками</td><td>Видали його, щоб почати з нуля</td></tr>
+<tr><td><code>MIN_LEN</code></td><td>Мінімальна довжина абзацу</td><td>—</td></tr>
+</table></div>
+</details>
 <pre><code>python playground/08_cache.py</code></pre>
 <details class="out-box"><summary>🖥️ Приклад результату <span class="src approx">≈ орієнтовно, у тебе буде інакше</span></summary>
 <pre class="out">Прохід 1: текстів 50, пораховано заново 50, 6.80 c
