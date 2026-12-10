@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фінальний проєкт · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="final" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Зібрати і перевірити весь продукт від початку до кінця|Перенести його на власні реальні дані|Оцінити якість за чек-листом приймання|Спланувати подальший розвиток"></header>
+<div id="toc"></div>
+
+<h2>1. Що в тебе вже є</h2>
+<p>Якщо ти пройшов модулі 1–17, у тебе працює продукт <strong>situation-analyst</strong>. Ось як його частини складаються в одну систему:</p>
+<table>
+<tr><th>Шар</th><th>Файли</th><th>Відповідальність</th></tr>
+<tr><td>Налаштування</td><td><code>.env</code>, <code>config.py</code></td><td>Моделі, шляхи, провайдер (Ollama/Claude)</td></tr>
+<tr><td>Моделі</td><td><code>llm.py</code>, <code>embeddings.py</code>, <code>prompts.py</code></td><td>Єдиний доступ до LLM і ембедінгів; усі промпти</td></tr>
+<tr><td>Дані</td><td><code>loader.py</code>, <code>chunker.py</code>, <code>store.py</code>, <code>index.py</code></td><td>Читання файлів, чанки з датами, ChromaDB</td></tr>
+<tr><td>Пошук і відповіді</td><td><code>retrieval.py</code>, <code>rag.py</code></td><td>Гібридний пошук, відповіді з посиланнями</td></tr>
+<tr><td>Аналітика</td><td><code>extract.py</code>, <code>briefing.py</code>, <code>compare.py</code>, <code>utils.py</code></td><td>Факти, висновки, довідки, зміни в часі</td></tr>
+<tr><td>Автоматизація</td><td><code>daily.py</code></td><td>Щоденний цикл</td></tr>
+<tr><td>Якість</td><td><code>eval/run_eval.py</code>, <code>data/eval_questions.json</code></td><td>Метрики</td></tr>
+<tr><td>Інтерфейси</td><td><code>app/ui.py</code>, <code>app/api.py</code></td><td>Веб-інтерфейс і REST API</td></tr>
+</table>
+
+<h3>Шпаргалка команд</h3>
+<pre><code># активувати середовище (Windows)
+.venv\Scripts\Activate.ps1
+
+python -m analyst.index --rebuild                  # перебудувати базу
+python -m analyst.rag --date 2026-12-09            # питання в терміналі
+python -m analyst.extract 2026-12-09               # факти і висновок
+python -m analyst.briefing 2026-12-09 --docx       # довідка
+python -m analyst.compare 2026-12-02 2026-12-09    # що змінилося
+python -m analyst.daily                            # усе разом за останню дату
+python eval/run_eval.py --hybrid --judge           # оцінювання якості
+streamlit run app/ui.py                            # веб-інтерфейс
+python -m uvicorn app.api:app --reload             # API</code></pre>
+
+<h3>Повний requirements.txt (мінімальний)</h3>
+<pre data-file="requirements.txt"><code>ollama
+python-dotenv
+numpy
+pypdf
+python-docx
+chromadb
+pydantic
+rank-bm25
+streamlit
+fastapi
+uvicorn
+# anthropic   ← розкоментуй, якщо використовуєш Claude API</code></pre>
+
+<h2>2. Завдання фінального проєкту</h2>
+<div class="practice"><ul>
+<li class="task" data-task="f1"><h4>Етап 1. Наскрізна перевірка на навчальних даних</h4>
+<ol class="steps">
+<li><code>python -m analyst.index --rebuild</code></li>
+<li><code>python -m analyst.daily 2026-12-09</code> — має з'явитись довідка і аналіз змін.</li>
+<li><code>python eval/run_eval.py --hybrid</code> — зафіксуй метрики.</li>
+<li><code>streamlit run app/ui.py</code> — пройди всі 5 вкладок.</li>
+</ol>
+<div class="done-criteria">усе працює без помилок; метрики записані.</div></li>
+
+<li class="task" data-task="f2"><h4>Етап 2. Підготовка реальних даних</h4>
+<ul>
+<li>З'ясуй, чи дозволено обробляти ці дані на ноутбуці / в хмарі. За сумнівів — лише локальна модель.</li>
+<li>Збери зведення щонайменше за <strong>2 дати з інтервалом тиждень</strong> (краще 3–4 дати).</li>
+<li>Розклади по папках <code>data/reports/РРРР-ММ-ДД/</code>. Назва файлу — тема (латиницею, без пробілів).</li>
+<li>Перевір, що PDF не є сканами (<code>python -m analyst.loader</code> попередить про порожні).</li>
+<li>Збережи навчальні дані окремо (наприклад, <code>data/demo_reports</code>), щоб мати змогу повернутися до них, змінивши <code>DATA_DIR</code> у <code>.env</code>.</li>
+</ul>
+<div class="done-criteria"><code>python -m analyst.loader</code> бачить усі твої документи з правильними датами.</div></li>
+
+<li class="task" data-task="f3"><h4>Етап 3. Адаптація під свій домен</h4>
+<ul>
+<li>Онови перелік тем <code>Topic</code> в <code>extract.py</code> під свою предметну область.</li>
+<li>Онови <code>ANALYST_SYSTEM</code>: хто користувач, які рівні загрози означають що (з прикладами).</li>
+<li>Опиши свій шаблон довідки в <code>BRIEF_PROMPT</code>.</li>
+<li>Створи каталог об'єктів (модуль 15, завдання 6) для стабільного зіставлення.</li>
+<li>Створи тестовий набір з 20+ питань на реальних даних.</li>
+</ul>
+<div class="done-criteria">факти, довідки і зміни мають сенс для фахівця твоєї галузі.</div></li>
+
+<li class="task" data-task="f4"><h4>Етап 4. Налаштування якості</h4>
+<p>Проведи щонайменше 5 експериментів (модуль 16): розмір чанка, k, гібридний пошук, промпти, модель. Для аналізатора змін склади контрольний список очікуваних змін (як у модулі 15) і рахуй, скільки знайдено.</p>
+<div class="done-criteria">accuracy ≥ 80%, hit@6 ≥ 90%, аналізатор змін знаходить ≥ 80% контрольних змін.</div></li>
+
+<li class="task" data-task="f5"><h4>Етап 5. Впровадження</h4>
+<ul>
+<li>Налаштуй щоденний запуск <code>daily.py</code> у Планувальнику завдань.</li>
+<li>Увімкни журнал аудиту (модуль 17).</li>
+<li>Напиши для користувачів коротку інструкцію (1 сторінка): як ставити питання, як читати довідку, що система може помилятися і як перевіряти джерела.</li>
+<li>Збери зворотний зв'язок від 2–3 користувачів через тиждень роботи.</li>
+</ul>
+<div class="done-criteria">система тиждень щодня формує довідки, користувачі ними користуються.</div></li>
+</ul></div>
+
+<h2>3. Чек-лист приймання продукту</h2>
+<table>
+<tr><th>#</th><th>Вимога</th><th>Як перевірити</th></tr>
+<tr><td>1</td><td>Аналізує порції інформації (txt/pdf/docx) з датами</td><td>Завантаж нову дату через інтерфейс → з'явилась у списку</td></tr>
+<tr><td>2</td><td>Відповідає на питання з посиланнями на джерела</td><td>Вкладка «Питання»: є [n] і список джерел</td></tr>
+<tr><td>3</td><td>Чесно каже «даних немає»</td><td>Питання поза темою → немає вигадок</td></tr>
+<tr><td>4</td><td>Формує висновки</td><td>Вкладка «Факти і висновок»: рівень, ризики, рекомендації</td></tr>
+<tr><td>5</td><td>Формує довідки (Markdown + Word)</td><td>Вкладка «Довідка» → завантажений .docx відкривається</td></tr>
+<tr><td>6</td><td>Показує зміни «сьогодні vs тиждень тому»</td><td>Вкладка «Зміни»: категорії, числа у %, таблиця від коду</td></tr>
+<tr><td>7</td><td>Працює локально без інтернету</td><td>Вимкни Wi-Fi → усе працює (з Ollama)</td></tr>
+<tr><td>8</td><td>Якість виміряна</td><td>Є результати <code>run_eval.py</code> і журнал експериментів</td></tr>
+<tr><td>9</td><td>Автоматизовано</td><td><code>daily.py</code> у планувальнику</td></tr>
+<tr><td>10</td><td>Безпечно</td><td>Ключі в .env, доступ лише локально або через захищений proxy, є аудит</td></tr>
+</table>
+
+<h2>4. Що вивчати далі</h2>
+<ul>
+<li><strong>Документація:</strong> Ollama, ChromaDB, Streamlit, FastAPI, Pydantic — офіційні сайти мають чудові туторіали.</li>
+<li><strong>Anthropic docs</strong> (docs.claude.com): prompt engineering, tool use, structured outputs, citations — найкращі практики, що працюють і з іншими моделями.</li>
+<li><strong>Оцінювання:</strong> бібліотека Ragas — готові метрики для RAG.</li>
+<li><strong>Агенти:</strong> tool use / function calling — LLM, яка сама обирає, які пошуки і порівняння виконати.</li>
+<li><strong>Git і GitHub:</strong> гілки, pull request — для командної роботи над продуктом.</li>
+<li><strong>Тести:</strong> pytest — автоматичні тести для <code>chunker</code>, <code>compare.parse_number</code>, <code>match_facts</code>.</li>
+</ul>
+
+<h2>Підсумковий тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Користувач питає «Чи працює міст зараз?». Який ланцюжок виконає наш продукт?","options":["LLM відповідає з пам'яті","Ембедінг питання → гібридний пошук з фільтром дати → промпт з джерелами → LLM → відповідь з [n]","Перенавчання моделі на нових даних","Повнотекстовий пошук у Word"],"a":1,"why":"Це повний RAG-цикл нашого продукту."},
+{"q":"Яку роль у нашому аналізаторі змін виконує LLM, а яку — код?","options":["LLM робить усе","LLM витягує факти і пише висновки; код зіставляє факти, рахує відсотки і будує таблицю","Код робить усе","LLM рахує відсотки, код пише текст"],"a":1,"why":"Кожен робить те, що вміє найкраще: LLM — мову, код — точність."},
+{"q":"Метрики: hit@6 = 0.6, accuracy = 0.5. З чого почати покращення?","options":["Змінити промпт довідки","Покращити пошук: чанкінг, гібридний пошук, перевірити фільтри","Підвищити температуру","Нічого, це нормально"],"a":1,"why":"Пошук не знаходить джерело в 40% випадків — генерація тут безсила."},
+{"q":"Що з переліченого гарантує обмежене декодування (JSON-схема в format)?","options":["Правдивість фактів","Синтаксично коректний JSON за схемою","Відсутність галюцинацій","Правильні рівні загрози"],"a":1,"why":"Схема гарантує формат; зміст перевіряємо цитатами і оцінюванням."},
+{"q":"Чому в чанках і фактах зберігається дата?","options":["Для сортування файлів","Щоб відрізняти актуальне від застарілого і порівнювати періоди","Цього вимагає Python","Для Git"],"a":1,"why":"Час — ключовий вимір нашого продукту."},
+{"q":"Навіщо файл llm.py як «обгортка»?","options":["Щоб змінити провайдера/модель в одному місці","Щоб пришвидшити модель","Щоб приховати код","Для тестів"],"a":0,"why":"Ізоляція зовнішньої залежності."},
+{"q":"Що робити, якщо дані не можна надсилати в хмару?","options":["Відмовитись від ШІ","Використовувати локальну модель через Ollama — продукт працює повністю офлайн","Надсилати частинами","Шифрувати промпт"],"a":1,"why":"Саме тому основний варіант курсу — локальний."},
+{"q":"Яке твердження про роль системи правильне?","options":["Система ухвалює рішення автоматично","Система — помічник аналітика: готує матеріали з джерелами, рішення ухвалює людина","Система замінює аналітика","Система не потребує перевірки"],"a":1,"why":"Відповідальність завжди на людині, тому прозорість (джерела, цитати, таблиці) — обов'язкова."}
+]</script>
+<div id="module-end"></div>
+<p style="text-align:center;font-size:1.3rem;margin-top:30px">🎓 Вітаю із завершенням курсу!</p>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

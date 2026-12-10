@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 15 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m15" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Формально визначити, що таке «зміна обстановки»: нове, вирішене, погіршене, покращене|Зіставляти факти різних дат за змістом (entity resolution) за допомогою ембедінгів|Рахувати зміни чисел і рівнів загрози кодом|Генерувати «Довідку про зміни» з таблицею, яку будує код, і текстом, який пише LLM|Розуміти, чому цей підхід надійніший за «LLM, порівняй два тексти»"></header>
+<div id="toc"></div>
+
+<h2>1. Задача</h2>
+<p>Є обстановка за сьогодні (9 грудня) і тиждень тому (2 грудня). Потрібно відповісти: <strong>що змінилося?</strong> Це серце нашого продукту.</p>
+<p>Розділимо всі можливі зміни на категорії:</p>
+<table>
+<tr><th>Категорія</th><th>Визначення</th><th>Приклад з наших даних</th></tr>
+<tr><td>🔴 Погіршення</td><td>Об'єкт є в обох датах, рівень загрози зріс</td><td>Міст: працює → закрито на 6 тижнів</td></tr>
+<tr><td>🟢 Покращення</td><td>Рівень загрози знизився</td><td>Водогін: аварія, 3000 без води → відремонтовано</td></tr>
+<tr><td>🟡 Зміна показника</td><td>Рівень той самий, але число змінилось</td><td>Безробітні 1 140 → 1 162; гуманітарна допомога 860 → 1 030 осіб</td></tr>
+<tr><td>🆕 Нове</td><td>Є лише в новій даті</td><td>Пункти обігріву, карантин у школах, ожеледиця</td></tr>
+<tr><td>✔️ Зникло</td><td>Було лише в старій даті</td><td>Можливо вирішено, а можливо — просто не згадали (треба перевірити!)</td></tr>
+</table>
+
+<h2>2. Наївний підхід і чому його мало</h2>
+<p>«LLM, ось два тексти, що змінилось?» — працює для 2 коротких документів (ти робив це в модулі 3). Але:</p>
+<ul>
+<li>при 5–50 зведеннях на дату тексти не влазять у контекст;</li>
+<li>модель пропускає зміни (особливо «тихі»: запаси пального 5 → 3 доби);</li>
+<li>модель помиляється в арифметиці відсотків;</li>
+<li>результат не можна перевірити і неможливо побудувати на ньому таблицю/графік.</li>
+</ul>
+
+<h2>3. Наш підхід: факти → зіставлення → різниця → текст</h2>
+<div class="flow">
+  <div class="box">Знімок 02.12<small>факти (модуль 13)</small></div>
+  <div class="box">Знімок 09.12<small>факти</small></div><span class="arrow">→</span>
+  <div class="box hl">Зіставлення<small>ембедінги назв</small></div><span class="arrow">→</span>
+  <div class="box">Різниця<small>код: рівні, %, нові</small></div><span class="arrow">→</span>
+  <div class="box">Таблиця<small>код</small></div>
+  <div class="box hl">Висновок<small>LLM</small></div>
+</div>
+<p>Розподіл ролей: <strong>LLM</strong> — читає тексти і пише висновки (те, що вміє добре). <strong>Код</strong> — зіставляє, рахує, класифікує (те, де потрібна точність).</p>
+
+<h2>4. Зіставлення фактів (entity resolution)</h2>
+<p>Найскладніше місце. Модель могла назвати об'єкт по-різному в різні дні:</p>
+<pre><code>02.12: "Міст через р. Сріблянку"          09.12: "Міст через річку Сріблянку на Т-1012"
+02.12: "Запаси пального для генераторів"  09.12: "Запаси дизпального комунальних підприємств"</code></pre>
+<p>Рішення в три кроки:</p>
+<ol>
+<li>Для кожного факту будуємо ключ <code>"тема: об'єкт"</code> і рахуємо ембедінг.</li>
+<li>Рахуємо матрицю схожості «кожен старий × кожен новий». Точний збіг назв → схожість 1.0.</li>
+<li><strong>Жадібне зіставлення:</strong> беремо найсхожішу пару, «закріплюємо» обидва факти, далі наступну пару з незайнятих — доки схожість вище порогу (0.80).</li>
+</ol>
+<p>Усе, що не знайшло пари: старі → «зникло», нові → «нове».</p>
+<div class="warn"><span class="label">⚠️ Поріг — компроміс</span>Занизький поріг → «склеїть» різні об'єкти (ціна бензину ↔ ціна дизелю). Зависокий → той самий об'єкт стане одночасно «зниклим» і «новим». Підбери на своїх даних (завдання 3).</div>
+
+<h2>5. Різниця: що рахує код</h2>
+<ul>
+<li><strong>Напрям:</strong> ранги рівнів (низька=0, середня=1, висока=2); різниця &gt; 0 — погіршення, &lt; 0 — покращення.</li>
+<li><strong>Числа:</strong> витягуємо число з поля value («57,20 грн/л» → 57.2; «3 000» → 3000) і рахуємо зміну у % функцією <code>percent_change</code> з модуля 5 — вона нарешті знадобилась!</li>
+<li><strong>Без змін:</strong> той самий рівень і те саме значення.</li>
+</ul>
+
+<details class="pro-box"><summary>🔬 Поглиблено: як зробити ще надійніше</summary>
+<ul>
+<li><strong>Каталог об'єктів:</strong> ведеш довідник канонічних назв («Міст через р. Сріблянку», «Підстанція «Північна»») і передаєш його в промпт витягу: «використовуй назви з каталогу, якщо об'єкт там є». Зіставлення стає майже точним.</li>
+<li><strong>Оптимальне зіставлення:</strong> замість жадібного — угорський алгоритм (<code>scipy.optimize.linear_sum_assignment</code>), що максимізує сумарну схожість.</li>
+<li><strong>LLM-арбітр:</strong> для пар зі схожістю 0.7–0.85 спитати LLM «це той самий об'єкт? так/ні».</li>
+<li><strong>Тренди:</strong> зіставлення через N знімків дає часовий ряд показника (ГРВІ: 190 → 210 → 390) — основа для графіків і прогнозів.</li>
+<li><strong>Сповіщення:</strong> правило «якщо з'явився факт з рівнем «висока» — надіслати повідомлення» реалізується кількома рядками коду поверх diff.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Промпт довідки про зміни</h4>
+<pre data-file="analyst/prompts.py (додати в кінець)"><code>CHANGES_PROMPT = """Нижче — результат автоматичного порівняння обстановки між {old_human} і {new_human} (JSON).
+Поля: worsened — погіршення; improved — покращення; changed — зміни показників без зміни рівня загрози;
+new — нові факти; resolved — факти, яких більше немає у зведеннях (можливо, проблему вирішено).
+change_pct — зміна числа у відсотках, розрахована програмно; довіряй їй.
+
+Склади ДОВІДКУ ПРО ЗМІНИ ОБСТАНОВКИ (Markdown):
+# Зміни обстановки: {old_human} → {new_human}
+## 1. Головне
+(3–4 речення: загальна динаміка — покращилась чи погіршилась, і через що)
+## 2. Погіршення
+## 3. Покращення
+## 4. Нові події та чинники
+## 5. Ліквідовані проблеми
+## 6. Висновки: на що звернути увагу
+Для кожного пункту — «було → стало» з цифрами. Порожні розділи пропускай.
+Не вигадуй змін, яких немає в даних. Розділ «Джерела» НЕ пиши.
+
+ДАНІ ПОРІВНЯННЯ:
+{diff}"""</code></pre>
+<div class="done-criteria">промпт додано.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. analyst/compare.py</h4>
+<pre data-file="analyst/compare.py"><code>"""Аналіз змін обстановки між двома датами.
+
+    python -m analyst.compare 2026-12-02 2026-12-09
+    python -m analyst.compare 2026-12-02 2026-12-09 --refresh   # перерахувати факти
+"""
+import argparse
+import json
+import re
+
+import numpy as np
+
+from analyst.briefing import human_date, save, sources_block
+from analyst.embeddings import embed
+from analyst.extract import get_snapshot
+from analyst.llm import ask
+from analyst.prompts import ANALYST_SYSTEM, CHANGES_PROMPT
+from analyst.utils import percent_change
+
+SEVERITY_RANK = {"низька": 0, "середня": 1, "висока": 2}
+MATCH_THRESHOLD = 0.80
+
+
+def _norm(s: str) -> str:
+    return " ".join((s or "").lower().split())
+
+
+def _key(f: dict) -> str:
+    return f"{f['topic']}: {f['object']}"
+
+
+def parse_number(value: str) -> float | None:
+    """'57,20 грн/л' → 57.2; '3 000 мешканців' → 3000.0; '' → None"""
+    m = re.search(r"\d+(?:[  ]\d{3})*(?:[.,]\d+)?", value or "")
+    if not m:
+        return None
+    return float(m.group().replace(" ", "").replace(" ", "").replace(",", "."))
+
+
+def match_facts(old: list[dict], new: list[dict], threshold: float = MATCH_THRESHOLD):
+    """Зіставляє факти двох дат за змістом назв. Повертає (пари, лише_старі, лише_нові)."""
+    if not old or not new:
+        return [], list(old), list(new)
+    a = np.asarray(embed([_key(f) for f in old]))
+    b = np.asarray(embed([_key(f) for f in new]))
+    a /= np.linalg.norm(a, axis=1, keepdims=True)
+    b /= np.linalg.norm(b, axis=1, keepdims=True)
+    sim = a @ b.T
+    for i, fo in enumerate(old):  # точний збіг назви — найвища схожість
+        for j, fn in enumerate(new):
+            if _norm(fo["object"]) == _norm(fn["object"]):
+                sim[i, j] = 1.0
+
+    pairs, used_old, used_new = [], set(), set()
+    for flat in np.argsort(-sim, axis=None):  # від найсхожішої пари до найменш схожої
+        i, j = (int(x) for x in np.unravel_index(flat, sim.shape))
+        if sim[i, j] &lt; threshold:
+            break
+        if i in used_old or j in used_new:
+            continue
+        pairs.append((old[i], new[j], float(sim[i, j])))
+        used_old.add(i)
+        used_new.add(j)
+    only_old = [f for i, f in enumerate(old) if i not in used_old]
+    only_new = [f for j, f in enumerate(new) if j not in used_new]
+    return pairs, only_old, only_new
+
+
+def _brief(f: dict) -> dict:
+    return {k: f[k] for k in ("topic", "object", "status", "value", "severity", "source")}
+
+
+def diff(old_date: str, new_date: str, refresh: bool = False) -> dict:
+    old = get_snapshot(old_date, refresh=refresh)
+    new = get_snapshot(new_date, refresh=refresh)
+    pairs, gone, appeared = match_facts(old, new)
+
+    result = {"old_date": old_date, "new_date": new_date,
+              "worsened": [], "improved": [], "changed": [], "unchanged": [],
+              "new": [_brief(f) for f in appeared], "resolved": [_brief(f) for f in gone]}
+    for fo, fn, sim in pairs:
+        item = {"topic": fn["topic"], "object": fn["object"], "match": round(sim, 2),
+                "was": _brief(fo), "now": _brief(fn)}
+        vo, vn = parse_number(fo["value"]), parse_number(fn["value"])
+        if vo and vn is not None and vo != vn:
+            item["change_pct"] = percent_change(vo, vn)
+        delta = SEVERITY_RANK[fn["severity"]] - SEVERITY_RANK[fo["severity"]]
+        if delta > 0:
+            result["worsened"].append(item)
+        elif delta &lt; 0:
+            result["improved"].append(item)
+        elif _norm(fo["value"]) != _norm(fn["value"]):
+            result["changed"].append(item)
+        else:
+            result["unchanged"].append(item)
+    return result
+
+
+def summary(d: dict) -> dict:
+    return {k: len(d[k]) for k in ("worsened", "improved", "changed", "new", "resolved", "unchanged")}
+
+
+def table(d: dict) -> str:
+    """Таблиця змін у Markdown — будує КОД, без участі LLM."""
+    rows = ["| Категорія | Об'єкт | Було | Стало | Зміна |", "|---|---|---|---|---|"]
+    labels = {"worsened": "🔴 Погіршення", "improved": "🟢 Покращення", "changed": "🟡 Зміна"}
+    for key, label in labels.items():
+        for it in d[key]:
+            pct = f"{it['change_pct']:+.1f}%" if "change_pct" in it else ""
+            rows.append(f"| {label} | {it['object']} | {it['was']['value'] or it['was']['severity']} "
+                        f"| {it['now']['value'] or it['now']['severity']} | {pct} |")
+    for f in d["new"]:
+        rows.append(f"| 🆕 Нове | {f['object']} | — | {f['value'] or f['status']} | |")
+    for f in d["resolved"]:
+        rows.append(f"| ✔️ Зникло | {f['object']} | {f['value'] or f['status']} | — | |")
+    return "\n".join(rows)
+
+
+def changes_report(old_date: str, new_date: str, refresh: bool = False) -> tuple[str, dict]:
+    d = diff(old_date, new_date, refresh)
+    payload = {k: d[k] for k in ("worsened", "improved", "changed", "new", "resolved")}
+    prompt = CHANGES_PROMPT.format(old_human=human_date(old_date), new_human=human_date(new_date),
+                                   diff=json.dumps(payload, ensure_ascii=False, indent=1))
+    text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.2).strip()
+    metas = [{"date": f["date"], "source": f["source"]}
+             for f in get_snapshot(old_date) + get_snapshot(new_date)]
+    report = f"{text}\n\n## Таблиця змін (розраховано автоматично)\n{table(d)}\n{sources_block(metas)}"
+    return report, d
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Що змінилося між двома датами")
+    parser.add_argument("old_date")
+    parser.add_argument("new_date")
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--docx", action="store_true")
+    args = parser.parse_args()
+
+    report, d = changes_report(args.old_date, args.new_date, args.refresh)
+    print("📊 Підсумок:", summary(d))
+    print("\n" + report)
+    path = save(report, f"changes_{args.old_date}_{args.new_date}", docx=args.docx)
+    print(f"\n💾 Збережено: {path}")</code></pre>
+<pre><code>python -m analyst.compare 2026-12-02 2026-12-09 --docx</code></pre>
+<div class="done-criteria">виводиться підсумок по категоріях, довідка про зміни і таблиця; файл збережено в <code>storage/briefs/</code>.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Перевір зіставлення та підбери поріг</h4>
+<pre data-file="playground/15_matching.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.compare import match_facts
+from analyst.extract import get_snapshot
+
+old, new = get_snapshot("2026-12-02"), get_snapshot("2026-12-09")
+for threshold in (0.70, 0.80, 0.90):
+    pairs, gone, appeared = match_facts(old, new, threshold)
+    print(f"\n===== поріг {threshold}: пар {len(pairs)}, зникло {len(gone)}, нових {len(appeared)}")
+    for fo, fn, s in sorted(pairs, key=lambda p: p[2]):
+        print(f"  {s:.2f}  {fo['object']}  ⟷  {fn['object']}")</code></pre>
+<div class="done-criteria">ти бачиш помилкові пари при низькому порозі та «розірвані» пари при високому; обрав і вписав свій <code>MATCH_THRESHOLD</code>.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Контрольний список змін</h4>
+<p>Ось зміни, які навмисно закладені в навчальні дані. Перевір, які з них знайшла твоя система:</p>
+<ol>
+<li>Підстанція «Північна»: 60% → 95% (покращення)</li>
+<li>Відключення: 4 год → до 1 год (покращення)</li>
+<li>Другий генератор у лікарні (нове/покращення)</li>
+<li>Запаси пального для генераторів: 5 → 3 доби (погіршення)</li>
+<li>Міст через Сріблянку: працює → закрито (погіршення)</li>
+<li>Автобус №5: скасовано → відновлено (покращення)</li>
+<li>ДТП: 6 → 14 (погіршення)</li>
+<li>Ожеледиця / похолодання до −11 °C (нове)</li>
+<li>Завантаженість лікарні 64% → 81% (погіршення)</li>
+<li>ГРВІ: 210 → 390, карантин у школах (погіршення/нове)</li>
+<li>Інсулін: 21 → 14 днів, поставку перенесено (погіршення)</li>
+<li>Водогін на Садовій: аварія → відремонтовано (покращення)</li>
+<li>Пункти обігріву (нове)</li>
+<li>А-95: 54,90 → 57,20 грн (+4,2%); дефіцит дизелю на 2 АЗС (погіршення/нове)</li>
+<li>Третій пункт гуманітарної допомоги (нове)</li>
+</ol>
+<div class="done-criteria">у журналі: знайдено X з 15. Це твоя перша метрика якості аналізатора змін. Ціль — 12+.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Порівняй з наївним підходом</h4>
+<p>Напиши <code>playground/15_naive.py</code>: склей усі тексти за 02.12 і за 09.12, дай LLM з промптом «Що змінилось? Перелічи всі зміни з цифрами». Перевір за тим самим контрольним списком.</p>
+<div class="done-criteria">у журналі порівняння: наївний підхід знайшов Y з 15, наш — X з 15. Зверни увагу і на помилки в цифрах.</div></li>
+
+<li class="task" data-task="t6"><h4>Завдання 6 ⭐. Каталог об'єктів</h4>
+<p>Створи <code>data/objects.txt</code> зі списком канонічних назв об'єктів (по одній на рядок). Додай його вміст в <code>EXTRACT_PROMPT</code>: «Якщо об'єкт є в каталогі — використовуй назву з каталогу дослівно». Перерахуй факти з <code>--refresh</code> і порівняй кількість пар при порозі 0.9.</p>
+<div class="done-criteria">кількість правильних пар зросла, «зниклих/нових» дублікатів поменшало.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Що в нашій системі вважається «погіршенням»?","options":["Будь-яка зміна тексту","Об'єкт є в обох датах, і його рівень загрози зріс","Нове зведення","Збільшення будь-якого числа"],"a":1,"why":"Напрям визначається зміною рангу рівня загрози. Зростання числа може бути і покращенням (відновлено 60% → 95%)."},
+{"q":"Навіщо зіставляти факти за ембедінгами, а не лише за точною назвою?","options":["Так швидше","Модель може назвати той самий об'єкт по-різному в різні дні","Точні назви заборонені","Щоб зекономити пам'ять"],"a":1,"why":"Entity resolution: «Міст через р. Сріблянку» ≈ «Міст через річку Сріблянку на Т-1012»."},
+{"q":"Що станеться при занадто низькому порозі зіставлення (наприклад, 0.5)?","options":["Нічого","Різні об'єкти «склеяться» в пари (бензин ↔ дизель)","Усі факти стануть новими","Програма впаде"],"a":1,"why":"Низький поріг допускає хибні збіги."},
+{"q":"Хто рахує зміну ціни у відсотках?","options":["LLM у тексті довідки","Код (parse_number + percent_change), а LLM отримує готове число","Векторна БД","Користувач"],"a":1,"why":"Арифметика — кодом. LLM лише формулює висновок, довіряючи числу."},
+{"q":"Факт є 2.12, але відсутній 9.12. Що це означає?","options":["Проблему точно вирішено","Можливо вирішено, а можливо — просто не згадали; потребує перевірки","Помилка програми","Факт треба видалити"],"a":1,"why":"Відсутність згадки ≠ вирішення. Тому категорія називається «зникло», а аналітик перевіряє."},
+{"q":"Чому таблицю змін будує код, а не LLM?","options":["LLM не вміє таблиці","Таблиця має бути точною і відтворюваною; вона дає можливість перевірити текст LLM","Для краси","Так коротше"],"a":1,"why":"Детермінована таблиця — «скелет правди», а текст LLM — її інтерпретація."},
+{"q":"Чому наївне «LLM, порівняй два тексти» погано масштабується?","options":["LLM не вміє порівнювати","При багатьох документах не вміщується в контекст, пропускаються «тихі» зміни, помилки в арифметиці","Це дуже дорого навіть для 2 документів","Воно працює ідеально"],"a":1,"why":"Для 2 коротких текстів ок, для реальних обсягів — ні."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

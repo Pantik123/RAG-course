@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 11 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m11" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Пояснити, навіщо потрібна векторна БД і як вона швидко шукає|Працювати з ChromaDB: колекції, upsert, query, get, delete|Фільтрувати пошук за датою, діапазоном дат і темою|Написати analyst/store.py і команду індексації analyst/index.py"></header>
+<div id="toc"></div>
+
+<h2>1. Навіщо векторна база даних</h2>
+<p>У модулі 9 ми тримали вектори в пам'яті і перераховували їх при кожному запуску. Для 40 абзаців це ок, для 100 000 чанків — ні. Векторна БД:</p>
+<ul>
+<li><strong>зберігає</strong> вектори, тексти і метадані на диску — індексуємо один раз;</li>
+<li><strong>швидко шукає</strong> найближчі вектори навіть серед мільйонів (індекс HNSW — «граф сусідів», який дозволяє не порівнювати запит з кожним вектором);</li>
+<li><strong>фільтрує</strong> за метаданими: «лише 2026-12-09», «лише транспорт».</li>
+</ul>
+<table>
+<tr><th>БД</th><th>Особливості</th></tr>
+<tr><td><strong>ChromaDB</strong> ✅</td><td>pip install, зберігає в папку, простий API — ідеально для старту і невеликих продуктів</td></tr>
+<tr><td>Qdrant</td><td>Швидка, потужні фільтри, запускається в Docker — хороший крок для продакшну</td></tr>
+<tr><td>PostgreSQL + pgvector</td><td>Якщо в організації вже є Postgres: вектори поруч з іншими даними</td></tr>
+<tr><td>FAISS</td><td>Бібліотека пошуку від Meta, без метаданих і зберігання — «двигун» без «кузова»</td></tr>
+</table>
+
+<h2>2. Основні поняття ChromaDB</h2>
+<table>
+<tr><th>Поняття</th><th>Що це</th><th>У нас</th></tr>
+<tr><td>Client</td><td>Підключення до БД</td><td><code>PersistentClient(path="storage/chroma")</code></td></tr>
+<tr><td>Collection</td><td>«Таблиця» записів</td><td><code>reports</code></td></tr>
+<tr><td>id</td><td>Унікальний ключ запису</td><td><code>2026-12-09/transport.txt#0</code></td></tr>
+<tr><td>document</td><td>Текст чанка</td><td>текст з заголовком</td></tr>
+<tr><td>embedding</td><td>Вектор</td><td>від bge-m3</td></tr>
+<tr><td>metadata</td><td>Словник з полями (str/int/float/bool)</td><td>date, date_int, source, topic…</td></tr>
+</table>
+
+<h3>Основні операції</h3>
+<pre><code>col.upsert(ids=[...], documents=[...], embeddings=[...], metadatas=[...])  # додати або оновити
+col.query(query_embeddings=[вектор], n_results=5, where={...})            # пошук
+col.get(where={"date": "2026-12-09"})                                      # вибірка без пошуку
+col.delete(where={"date": "2026-12-09"})                                   # видалення
+col.count()                                                                # кількість записів</code></pre>
+<div class="tip"><span class="label">💡 Чому upsert, а не add</span><code>upsert</code> = «додай, а якщо такий id вже є — онови». Завдяки стабільним id (дата/файл#номер) повторна індексація не створює дублікатів. Це називається <strong>ідемпотентність</strong>: запуск двічі дає той самий результат, що й один раз.</div>
+
+<h2>3. Фільтри за метаданими</h2>
+<pre><code>where={"date": "2026-12-09"}                                    # точна дата
+where={"topic": {"$in": ["transport", "health"]}}               # одна з тем
+where={"date_int": {"$gte": 20261202}}                          # з 2 грудня
+where={"$and": [{"date_int": {"$gte": 20261202}},               # діапазон дат
+                {"date_int": {"$lte": 20261209}}]}</code></pre>
+<p>Фільтр застосовується <em>до</em> пошуку схожості: БД шукає найближчі вектори лише серед записів, що проходять фільтр. Так проблема «міст працює / міст закрито» зникає — питаємо про конкретну дату.</p>
+
+<h2>4. Відстань і схожість</h2>
+<p>ChromaDB повертає <strong>відстань</strong> (distance), а не схожість. Для колекції з <code>"hnsw:space": "cosine"</code>: <code>відстань = 1 − косинусна схожість</code>. Тобто менша відстань = краще. Ми перетворюємо назад: <code>score = 1 − distance</code>.</p>
+
+<h2>5. Інкрементальна індексація</h2>
+<p>Щодня з'являються нові зведення. Не треба переіндексовувати все: індексуємо лише нову дату. А якщо зведення за дату виправили — видаляємо чанки цієї дати і індексуємо заново (бо кількість чанків могла змінитися, і старі «хвости» лишилися б).</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: продуктивність і масштаб</summary>
+<ul>
+<li>HNSW — наближений пошук (ANN): дуже швидкий, але може зрідка пропустити найближчий вектор. Для наших обсягів похибка нульова.</li>
+<li>Ембедінги — найдовша частина індексації. Для тисяч документів запускай індексацію у фоні й кешуй.</li>
+<li>Для мільйонів записів і кількох користувачів одночасно — Qdrant або pgvector як окремий сервер.</li>
+<li>У нових версіях ChromaDB налаштування простору можна задавати через параметр <code>configuration</code>; варіант з <code>metadata={"hnsw:space": ...}</code> поки підтримується.</li>
+<li>Метадані-списки (наприклад, кілька тем) Chroma не підтримує як масив у старих версіях — зберігай рядком через кому або окремими булевими полями.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<p>Встанови: <code>pip install chromadb</code> (може зайняти кілька хвилин).</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. analyst/store.py</h4>
+<pre data-file="analyst/store.py"><code>"""Векторне сховище на ChromaDB: індексація та пошук з фільтрами."""
+import chromadb
+
+from analyst import config
+from analyst.embeddings import embed
+from analyst.loader import Document
+
+COLLECTION = "reports"
+
+
+def get_collection():
+    client = chromadb.PersistentClient(path=config.DB_DIR)
+    return client.get_or_create_collection(COLLECTION, metadata={"hnsw:space": "cosine"})
+
+
+def index_chunks(chunks: list[Document], batch_size: int = 32) -> int:
+    """Додає (або оновлює) чанки в базі. Повертає загальну кількість записів."""
+    col = get_collection()
+    for i in range(0, len(chunks), batch_size):
+        part = chunks[i:i + batch_size]
+        texts = [c.text for c in part]
+        col.upsert(
+            ids=[c.meta["id"] for c in part],
+            documents=texts,
+            embeddings=embed(texts),
+            metadatas=[c.meta for c in part],
+        )
+        print(f"  проіндексовано {min(i + batch_size, len(chunks))}/{len(chunks)}")
+    return col.count()
+
+
+def _to_int(d: str) -> int:
+    return int(d.replace("-", ""))
+
+
+def build_where(date: str | None = None, date_from: str | None = None,
+                date_to: str | None = None, topic: str | None = None) -> dict | None:
+    """Будує фільтр ChromaDB з простих параметрів."""
+    conds = []
+    if date:
+        conds.append({"date": date})
+    if date_from:
+        conds.append({"date_int": {"$gte": _to_int(date_from)}})
+    if date_to:
+        conds.append({"date_int": {"$lte": _to_int(date_to)}})
+    if topic:
+        conds.append({"topic": topic})
+    if not conds:
+        return None
+    return conds[0] if len(conds) == 1 else {"$and": conds}
+
+
+def search(query: str, k: int = 5, **filters) -> list[dict]:
+    """Семантичний пошук. filters: date, date_from, date_to, topic."""
+    res = get_collection().query(
+        query_embeddings=embed([query]), n_results=k, where=build_where(**filters)
+    )
+    return [
+        {"text": doc, "meta": meta, "score": round(1 - dist, 3)}
+        for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0])
+    ]
+
+
+def indexed_dates() -> list[str]:
+    metas = get_collection().get(include=["metadatas"])["metadatas"]
+    return sorted({m["date"] for m in metas})
+
+
+def delete_date(date: str) -> None:
+    get_collection().delete(where={"date": date})</code></pre>
+<div class="done-criteria">файл без помилок імпортується: <code>python -c "import analyst.store"</code>.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Команда індексації analyst/index.py</h4>
+<pre data-file="analyst/index.py"><code>"""Індексація зведень у векторну БД.
+
+Приклади:
+    python -m analyst.index                    # усі дати
+    python -m analyst.index --date 2026-12-09  # лише одна дата (переіндексувати)
+    python -m analyst.index --rebuild          # видалити базу і створити заново
+"""
+import argparse
+import shutil
+
+from analyst import config
+from analyst.chunker import chunk_documents
+from analyst.loader import load_reports
+from analyst.store import delete_date, index_chunks, indexed_dates
+
+
+def run(date: str | None = None, rebuild: bool = False) -> int:
+    if rebuild:
+        shutil.rmtree(config.DB_DIR, ignore_errors=True)
+    docs = load_reports(date=date)
+    if date:
+        delete_date(date)  # прибираємо старі чанки цієї дати
+    chunks = chunk_documents(docs)
+    print(f"Документів: {len(docs)}, чанків: {len(chunks)}")
+    return index_chunks(chunks)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Індексація зведень у векторну БД")
+    parser.add_argument("--date", help="індексувати лише одну дату (РРРР-ММ-ДД)")
+    parser.add_argument("--rebuild", action="store_true", help="перебудувати базу з нуля")
+    args = parser.parse_args()
+    total = run(args.date, args.rebuild)
+    print(f"✅ Готово. У базі {total} чанків. Дати: {indexed_dates()}")</code></pre>
+<pre><code>python -m analyst.index
+python -m analyst.index          # вдруге — кількість чанків не зросла (upsert!)</code></pre>
+<div class="done-criteria">з'явилася папка <code>storage/chroma</code>; після повторного запуску кількість чанків та сама.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Пошук з фільтрами</h4>
+<pre data-file="playground/11_search.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.store import search
+
+
+def show(title, hits):
+    print(f"\n=== {title} ===")
+    for h in hits:
+        m = h["meta"]
+        print(f"{h['score']:.3f} | {m['date']} | {m['source']} | {h['text'][:90]!r}")
+
+
+q = "Чи працює міст через Сріблянку?"
+show("Без фільтра", search(q, k=4))
+show("Лише 2026-12-09", search(q, k=4, date="2026-12-09"))
+show("Лише 2026-12-02", search(q, k=4, date="2026-12-02"))
+show("Тема health, обидві дати", search("завантаженість лікарні", k=4, topic="health"))
+show("Діапазон дат", search("ціни на пальне", k=4, date_from="2026-12-02", date_to="2026-12-09"))</code></pre>
+<div class="done-criteria">з фільтром дати повертаються лише чанки цієї дати; пошук займає частки секунди (а не перераховує всі ембедінги).</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Додай нову дату</h4>
+<p>Створи папку <code>data/reports/2026-12-10</code> і в ній <code>energy.txt</code> з власним вигаданим зведенням (наприклад, підстанцію відновлено на 100%). Проіндексуй лише її: <code>python -m analyst.index --date 2026-12-10</code>. Перевір пошуком. Потім видали папку і виконай <code>python -m analyst.index --rebuild</code>, щоб повернутися до навчальних даних.</p>
+<div class="done-criteria">ти вмієш додавати дані інкрементально і перебудовувати базу.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Головна перевага векторної БД над масивом numpy у пам'яті?","options":["Точніші ембедінги","Зберігання на диску, швидкий пошук серед мільйонів і фільтри за метаданими","Вона генерує відповіді","Не потрібна модель ембедінгів"],"a":1,"why":"Індексуємо один раз, шукаємо швидко, фільтруємо за датою/темою."},
+{"q":"Чому ми використовуємо upsert, а не add?","options":["upsert швидший","Повторна індексація оновлює записи з тим самим id замість створення дублікатів","add не підтримує метадані","Так вимагає Ollama"],"a":1,"why":"Ідемпотентність: повторний запуск не ламає базу."},
+{"q":"ChromaDB повернула distance = 0.18 у колекції з cosine. Яка схожість?","options":["0.18","0.82","1.18","-0.18"],"a":1,"why":"Для cosine-простору distance = 1 − схожість."},
+{"q":"Як знайти чанки лише з 2 по 9 грудня включно?","options":["where={'date': '2026-12-02..2026-12-09'}","where={'$and': [{'date_int': {'$gte': 20261202}}, {'date_int': {'$lte': 20261209}}]}","n_results=7","Фільтрувати не можна"],"a":1,"why":"Діапазон — через числове поле і оператори $gte/$lte."},
+{"q":"Зведення за 9 грудня виправили і в ньому стало менше абзаців. Що зробити?","options":["Просто запустити upsert","Видалити всі чанки дати 2026-12-09 і проіндексувати її знову","Нічого","Перевстановити ChromaDB"],"a":1,"why":"upsert оновить існуючі id, але «зайві» старі чанки залишаться. Тому спершу delete за датою."},
+{"q":"Коли фільтр за метаданими застосовується в пошуку?","options":["Після того, як LLM відповіла","Під час пошуку: найближчі вектори шукаються лише серед записів, що проходять фільтр","Ніколи","Лише для тексту"],"a":1,"why":"Тому з фільтром за датою ми отримуємо top-k саме з потрібної дати."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

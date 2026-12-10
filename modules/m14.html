@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 14 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m14" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Знати три стратегії узагальнення: stuff, map-reduce, refine|Генерувати довідку за шаблоном зі зведень за дату|Генерувати тематичну довідку за період через RAG-пошук|Зберігати довідку в Markdown і Word (.docx)|Формувати список джерел кодом, а не LLM"></header>
+<div id="toc"></div>
+
+<h2>1. Довідка — головний продукт аналітика</h2>
+<p>Довідка — це документ, який керівник читає за 2–3 хвилини і отримує повну картину: оцінка, події за напрямками, ризики, висновки, рекомендації. Генерувати її «одним промптом із усіма документами» можна лише для невеликих обсягів. Для реальних — потрібна стратегія.</p>
+
+<h2>2. Три стратегії узагальнення великих обсягів</h2>
+<table>
+<tr><th>Стратегія</th><th>Як</th><th>Плюси</th><th>Мінуси</th></tr>
+<tr><td><strong>Stuff</strong> («запхати все»)</td><td>Усі документи в один промпт</td><td>Просто, модель бачить усе</td><td>Не влазить у вікно; губляться деталі</td></tr>
+<tr><td><strong>Map-reduce</strong> ✅</td><td>Map: кожен документ → тези. Reduce: усі тези → довідка</td><td>Масштабується, map можна паралелити</td><td>Більше викликів LLM</td></tr>
+<tr><td><strong>Refine</strong></td><td>Довідка уточнюється, документ за документом</td><td>Добре зберігає зв'язки</td><td>Повільно, послідовно; ранні документи «затираються»</td></tr>
+</table>
+<div class="flow">
+  <div class="box">energy.txt</div><div class="box">transport.txt</div><div class="box">health.txt</div><div class="box">…</div><span class="arrow">→ MAP →</span>
+  <div class="box">тези 1</div><div class="box">тези 2</div><div class="box">тези 3</div><span class="arrow">→ REDUCE →</span>
+  <div class="box hl">📝 Довідка</div>
+</div>
+<p>Додатково у фазу reduce ми передаємо <strong>аналітичний висновок з модуля 13</strong> (загальний рівень, ризики) — так довідка спирається і на тези, і на структуровані факти.</p>
+
+<h2>3. Шаблон довідки</h2>
+<pre><code># Довідка про обстановку станом на 9 грудня 2026 року
+## 1. Загальна оцінка
+## 2. Обстановка за напрямками
+### Енергетика / Транспорт / Охорона здоров'я / ЖКГ / Економіка
+## 3. Ключові ризики
+## 4. Висновки
+## 5. Рекомендації
+## Джерела          ← додає КОД, не LLM</code></pre>
+<div class="tip"><span class="label">💡 Чому джерела додає код</span>LLM може пропустити джерело або вигадати назву файлу. Ми ж точно знаємо, які файли пішли в довідку, — тому список формуємо програмно. Загальний принцип: <strong>все, що можна зробити кодом детерміновано, робимо кодом</strong>.</div>
+
+<h2>4. Тематична довідка за період</h2>
+<p>Інший тип запиту: «Довідка щодо транспортної ситуації з 2 по 9 грудня». Тут ми не беремо всі документи, а використовуємо <strong>RAG-пошук</strong> з фільтром дат: знаходимо 10–15 найрелевантніших чанків за темою і за періодом, і генеруємо довідку з них, з датами кожного факту.</p>
+
+<h2>5. Формат результату</h2>
+<p>LLM пише Markdown (заголовки <code>#</code>, списки <code>-</code>). Markdown легко читати як текст, показувати у веб-інтерфейсі і конвертувати в Word. Для Word використаємо <code>python-docx</code> з простим перетворенням заголовків і списків.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено</summary>
+<ul>
+<li><strong>Паралельний map:</strong> <code>concurrent.futures.ThreadPoolExecutor</code> дозволяє обробляти кілька документів одночасно (особливо ефективно з хмарним API; локальна Ollama обробляє запити переважно послідовно, якщо не задати <code>OLLAMA_NUM_PARALLEL</code>).</li>
+<li><strong>Ієрархічний reduce:</strong> якщо тез забагато для одного промпта — reduce по групах (за темами), потім reduce результатів.</li>
+<li><strong>Шаблони організації:</strong> якщо є офіційна форма довідки — опиши її максимально точно в промпті та дай приклад заповненої довідки (one-shot).</li>
+<li><strong>Самоперевірка:</strong> другим викликом LLM можна перевірити, що всі числа в довідці є в тезах (LLM-as-judge, модуль 16).</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Промпти довідок</h4>
+<pre data-file="analyst/prompts.py (додати в кінець)"><code>BRIEF_PROMPT = """Склади ДОВІДКУ про обстановку в громаді станом на {date_human}.
+Використовуй лише тези зведень і аналітичний висновок нижче.
+
+Структура (Markdown):
+# Довідка про обстановку станом на {date_human}
+## 1. Загальна оцінка
+(2–3 речення; загальний рівень напруженості)
+## 2. Обстановка за напрямками
+(### підзаголовок для кожного напрямку з тез; 2–4 пункти з конкретними цифрами)
+## 3. Ключові ризики
+## 4. Висновки
+## 5. Рекомендації
+
+Правила: точні цифри і назви з тез; діловий стиль; без вигадок; розділ «Джерела» НЕ пиши.
+
+ТЕЗИ ЗВЕДЕНЬ:
+{notes}
+
+АНАЛІТИЧНИЙ ВИСНОВОК:
+{conclusion}"""
+
+TOPIC_BRIEF_PROMPT = """Склади тематичну ДОВІДКУ на тему «{topic}» за період {period}.
+Використовуй лише фрагменти зведень нижче. Для кожного факту вказуй дату.
+Покажи, як ситуація розвивалась у часі (від ранніх дат до пізніх).
+
+Структура (Markdown):
+# Довідка: {topic} ({period})
+## 1. Стисло
+## 2. Хронологія та ключові факти
+## 3. Ризики
+## 4. Висновки і рекомендації
+Розділ «Джерела» НЕ пиши.
+
+{context}"""</code></pre>
+<div class="done-criteria">промпти додано.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. analyst/briefing.py</h4>
+<pre data-file="analyst/briefing.py"><code>"""Генерація довідок (map-reduce) і збереження у Markdown / Word.
+
+    python -m analyst.briefing 2026-12-09 --docx
+    python -m analyst.briefing --topic "транспорт і дороги" --from 2026-12-02 --to 2026-12-09
+"""
+import argparse
+import json
+from pathlib import Path
+
+from analyst import config
+from analyst.extract import conclude
+from analyst.llm import ask
+from analyst.loader import Document, load_reports
+from analyst.prompts import ANALYST_SYSTEM, BRIEF_PROMPT, SUMMARY_PROMPT, TOPIC_BRIEF_PROMPT
+from analyst.rag import format_context
+from analyst.store import search
+
+MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня",
+          "серпня", "вересня", "жовтня", "листопада", "грудня"]
+
+
+def human_date(d: str) -> str:
+    y, m, day = d.split("-")
+    return f"{int(day)} {MONTHS[int(m) - 1]} {y} року"
+
+
+def summarize_doc(doc: Document) -> str:
+    """MAP: один документ → 3–5 тез."""
+    prompt = SUMMARY_PROMPT.format(n=5, date=doc.meta["date"], source=doc.meta["source"], text=doc.text)
+    return ask(prompt, system=ANALYST_SYSTEM, temperature=0.1)
+
+
+def sources_block(metas: list[dict]) -> str:
+    unique = sorted({(m["date"], m["source"]) for m in metas})
+    return "\n## Джерела\n" + "\n".join(f"- {d} · {s}" for d, s in unique)
+
+
+def make_brief(date: str, with_conclusion: bool = True) -> str:
+    """Довідка про обстановку на дату."""
+    docs = load_reports(date=date)
+    if not docs:
+        raise ValueError(f"Немає зведень за {date}")
+    notes = []
+    for doc in docs:  # MAP
+        print(f"  тези: {doc.meta['source']} ...")
+        notes.append(f"### {doc.meta['title']} ({doc.meta['source']})\n{summarize_doc(doc)}")
+    conclusion = "—"
+    if with_conclusion:
+        print("  аналітичний висновок за фактами ...")
+        conclusion = json.dumps(conclude(date).model_dump(), ensure_ascii=False, indent=1)
+    prompt = BRIEF_PROMPT.format(date_human=human_date(date), notes="\n\n".join(notes),
+                                 conclusion=conclusion)
+    print("  REDUCE: збираю довідку ...")
+    text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.2)  # REDUCE
+    return text.strip() + "\n" + sources_block([d.meta for d in docs])
+
+
+def make_topic_brief(topic: str, date_from: str, date_to: str, k: int = 12) -> str:
+    """Тематична довідка за період через RAG-пошук."""
+    hits = search(topic, k=k, date_from=date_from, date_to=date_to)
+    hits.sort(key=lambda h: (h["meta"]["date"], h["meta"]["source"]))  # хронологічно
+    period = f"{human_date(date_from)} — {human_date(date_to)}"
+    prompt = TOPIC_BRIEF_PROMPT.format(topic=topic, period=period, context=format_context(hits))
+    text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.2)
+    return text.strip() + "\n" + sources_block([h["meta"] for h in hits])
+
+
+def save(text: str, name: str, docx: bool = False) -> Path:
+    folder = Path(config.STORAGE_DIR) / "briefs"
+    folder.mkdir(parents=True, exist_ok=True)
+    md_path = folder / f"{name}.md"
+    md_path.write_text(text, encoding="utf-8")
+    if docx:
+        save_docx(text, folder / f"{name}.docx")
+    return md_path
+
+
+def save_docx(markdown: str, path: Path) -> None:
+    """Просте перетворення Markdown → Word: заголовки, списки, абзаци."""
+    import docx
+
+    document = docx.Document()
+    for line in markdown.splitlines():
+        s = line.strip().replace("**", "")
+        if not s:
+            continue
+        if s.startswith("### "):
+            document.add_heading(s[4:], level=3)
+        elif s.startswith("## "):
+            document.add_heading(s[3:], level=2)
+        elif s.startswith("# "):
+            document.add_heading(s[2:], level=1)
+        elif s.startswith(("- ", "* ")):
+            document.add_paragraph(s[2:], style="List Bullet")
+        else:
+            document.add_paragraph(s)
+    document.save(path)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Генерація довідок")
+    parser.add_argument("date", nargs="?", help="дата довідки РРРР-ММ-ДД")
+    parser.add_argument("--topic", help="тема тематичної довідки")
+    parser.add_argument("--from", dest="date_from")
+    parser.add_argument("--to", dest="date_to")
+    parser.add_argument("--docx", action="store_true", help="зберегти також у Word")
+    args = parser.parse_args()
+
+    if args.topic:
+        text = make_topic_brief(args.topic, args.date_from, args.date_to)
+        name = f"topic_{args.date_from}_{args.date_to}"
+    else:
+        text = make_brief(args.date)
+        name = f"brief_{args.date}"
+    print("\n" + text)
+    print(f"\n💾 Збережено: {save(text, name, docx=args.docx)}")</code></pre>
+<pre><code>python -m analyst.briefing 2026-12-09 --docx</code></pre>
+<div class="done-criteria">у <code>storage/briefs/</code> з'явились <code>brief_2026-12-09.md</code> і <code>.docx</code>; Word-файл відкривається з заголовками і списками.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Тематична довідка</h4>
+<pre><code>python -m analyst.briefing --topic "транспорт і дороги" --from 2026-12-02 --to 2026-12-09
+python -m analyst.briefing --topic "охорона здоров'я та захворюваність" --from 2026-12-02 --to 2026-12-09</code></pre>
+<div class="done-criteria">довідки показують розвиток подій від 2 до 9 грудня з датами фактів (міст: працює → закрито; ГРВІ: 210 → 390).</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Рецензія довідки</h4>
+<p>Уяви, що ти керівник. Прочитай довідку за 9 грудня і оціни за 5-бальною шкалою: повнота, точність цифр, корисність рекомендацій, стиль. Знайди хоча б одну помилку або неточність і покращ <code>BRIEF_PROMPT</code>.</p>
+<div class="done-criteria">у журналі — оцінки «до» і «після» зміни промпта.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5 ⭐. Шаблон твоєї організації</h4>
+<p>Якщо в тебе є реальна форма довідки — опиши її структуру в новому промпті <code>MY_BRIEF_PROMPT</code> і додай приклад заповненої довідки (one-shot). Порівняй результат зі стандартним шаблоном.</p>
+<div class="done-criteria">довідка відповідає формі твоєї організації.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Що відбувається на етапі MAP у map-reduce?","options":["Усі документи об'єднуються в один промпт","Кожен документ окремо стискається до тез","Довідка зберігається у файл","Пошук у векторній БД"],"a":1,"why":"Map — обробка кожного документа окремо; reduce — об'єднання результатів."},
+{"q":"Головна перевага map-reduce над «stuff»?","options":["Менше викликів LLM","Масштабується на будь-яку кількість документів, бо кожен виклик невеликий","Простіший код","Не потрібна LLM"],"a":1,"why":"Кожен виклик вміщується в контекстне вікно, map можна паралелити."},
+{"q":"Чому список джерел довідки формує код, а не LLM?","options":["LLM не вміє писати списки","Код точно знає, які файли використано; LLM може пропустити або вигадати","Так коротше","Для швидкості"],"a":1,"why":"Детерміновані речі — кодом."},
+{"q":"Як будується тематична довідка за період?","options":["Береться останнє зведення","RAG-пошук за темою з фільтром дат, сортування за датою, генерація з датами фактів","Об'єднуються всі файли","LLM згадує з пам'яті"],"a":1,"why":"Фільтр дат + пошук за темою дають лише релевантні фрагменти за потрібний період."},
+{"q":"Навіщо в REDUCE передається ще й аналітичний висновок з модуля 13?","options":["Щоб збільшити промпт","Щоб довідка спиралась і на тези, і на структуровані факти з оцінкою загроз","Цього вимагає python-docx","Для перекладу"],"a":1,"why":"Поєднання двох «поглядів» на дані дає послідовнішу оцінку."},
+{"q":"Чим погана стратегія refine для великої кількості документів?","options":["Вона не працює з українською","Послідовна і повільна, а інформація з ранніх документів може «затиратися»","Потребує векторну БД","Нічим"],"a":1,"why":"Refine послідовно переписує результат — повільно і з ризиком втрат."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

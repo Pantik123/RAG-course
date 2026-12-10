@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 12 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m12" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Зібрати повноцінний RAG-модуль analyst/rag.py на основі векторної БД|Писати RAG-промпт, що вимагає посилань і враховує дати|Відсікати нерелевантні результати порогом схожості|Перевіряти посилання у відповіді програмно|Запускати RAG з командного рядка з фільтрами дат"></header>
+<div id="toc"></div>
+
+<h2>1. Від прототипу до модуля продукту</h2>
+<p>Mini-RAG з модуля 9 був одним файлом-експериментом. Тепер у нас є справжні компоненти, і RAG стає коротким модулем, що їх поєднує:</p>
+<div class="flow">
+  <div class="box">question<small>+ фільтри дат</small></div><span class="arrow">→</span>
+  <div class="box">store.search()<small>ChromaDB</small></div><span class="arrow">→</span>
+  <div class="box">поріг схожості<small>відсікаємо шум</small></div><span class="arrow">→</span>
+  <div class="box">RAG_PROMPT<small>prompts.py</small></div><span class="arrow">→</span>
+  <div class="box hl">llm.ask()</div><span class="arrow">→</span>
+  <div class="box">перевірка посилань</div>
+</div>
+
+<h2>2. Поріг схожості: краще «не знаю», ніж вигадка</h2>
+<p>Пошук <em>завжди</em> повертає k результатів — навіть на питання «Який рецепт борщу?». Якщо найкращий результат має схожість 0.2, це сміття, і давати його LLM — провокувати вигадки. Тому відсікаємо все нижче порогу <code>MIN_SCORE</code>. Якщо нічого не лишилося — відповідаємо «даних немає», навіть не викликаючи LLM (це ще й швидко).</p>
+<div class="note"><span class="label">ℹ️ Як підібрати поріг</span>Він залежить від моделі ембедінгів. Подивись на схожості для релевантних і нерелевантних запитів (завдання 3) і постав поріг між ними. Для bge-m3 стартове значення — 0.35–0.45.</div>
+
+<h2>3. Посилання на джерела</h2>
+<p>Посилання — це те, що перетворює «чат-бот» на аналітичний інструмент. Ми:</p>
+<ol>
+<li>нумеруємо документи в контексті;</li>
+<li>вимагаємо в промпті ставити <code>[n]</code> після кожного твердження;</li>
+<li>програмно витягуємо номери з відповіді і показуємо користувачу <em>саме ті</em> джерела, на які є посилання;</li>
+<li>перевіряємо, що номери існують (модель може послатися на неіснуючий [9]).</li>
+</ol>
+
+<h2>4. Час у питаннях</h2>
+<p>Три способи обробляти дати:</p>
+<table>
+<tr><th>Спосіб</th><th>Як</th><th>Коли</th></tr>
+<tr><td>Явний фільтр</td><td>Користувач обирає дату в інтерфейсі (<code>--date</code>)</td><td>Найнадійніше. Наш основний спосіб</td></tr>
+<tr><td>Дати в контексті</td><td>Без фільтра, але кожен документ з датою + інструкція «актуальною вважай найпізнішу»</td><td>Питання про динаміку, «що було і що стало»</td></tr>
+<tr><td>Розбір запиту (self-query)</td><td>LLM витягує з питання період: «минулого тижня» → date_from/date_to</td><td>Зручно для користувача; завдання ⭐ нижче</td></tr>
+</table>
+
+<details class="pro-box"><summary>🔬 Поглиблено: що ще покращує RAG-відповіді</summary>
+<ul>
+<li><strong>Переписування запиту (query rewriting):</strong> LLM перетворює розмовне питання на кілька пошукових запитів; результати об'єднуються.</li>
+<li><strong>HyDE:</strong> LLM спершу пише «гіпотетичну відповідь», і шукаємо за її ембедінгом — часто ближче до документів, ніж коротке питання.</li>
+<li><strong>Історія діалогу:</strong> для уточнювальних питань («а в медицині?») спершу просимо LLM переформулювати питання в самостійне з урахуванням історії, потім шукаємо.</li>
+<li><strong>Нативні citations:</strong> у Claude API є режим citations, коли модель повертає точні цитати з документів — надійніше за [n] у тексті.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Додай RAG_PROMPT у prompts.py</h4>
+<pre data-file="analyst/prompts.py (додати в кінець)"><code>RAG_PROMPT = """{context}
+
+Питання: {question}
+
+Інструкції:
+- Відповідай лише на основі документів вище.
+- Після кожного твердження вказуй номер документа в квадратних дужках, напр. [2].
+- Якщо в документах є дані за різні дати — вказуй дату кожного факту; актуальною вважай найпізнішу.
+- Якщо відповіді в документах немає — напиши: "У наданих документах немає інформації про це"."""</code></pre>
+<div class="done-criteria">промпт додано.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. analyst/rag.py</h4>
+<pre data-file="analyst/rag.py"><code>"""RAG: питання → пошук → відповідь з посиланнями на джерела.
+
+    python -m analyst.rag                      # питання по всіх датах
+    python -m analyst.rag --date 2026-12-09    # лише одна дата
+    python -m analyst.rag --from 2026-12-02 --to 2026-12-09
+"""
+import argparse
+import re
+
+from analyst.llm import ask
+from analyst.prompts import ANALYST_SYSTEM, RAG_PROMPT
+from analyst.store import search
+
+MIN_SCORE = 0.35  # нижче — вважаємо, що релевантних даних немає
+
+
+def format_context(hits: list[dict]) -> str:
+    return "\n\n".join(
+        f'&lt;document id="{i}" date="{h["meta"]["date"]}" source="{h["meta"]["source"]}"&gt;\n'
+        f'{h["text"]}\n&lt;/document&gt;'
+        for i, h in enumerate(hits, 1)
+    )
+
+
+def extract_citations(text: str, n_sources: int) -> list[int]:
+    """Номери джерел, на які є посилання: [1], [2, 3] → [1, 2, 3]."""
+    nums = set()
+    for group in re.findall(r"\[([\d,\s]+)\]", text):
+        nums.update(int(n) for n in re.findall(r"\d+", group))
+    return sorted(n for n in nums if 1 &lt;= n &lt;= n_sources)
+
+
+def answer(question: str, k: int = 6, **filters) -> dict:
+    """filters: date, date_from, date_to, topic (див. store.search)."""
+    hits = [h for h in search(question, k=k, **filters) if h["score"] >= MIN_SCORE]
+    if not hits:
+        return {"answer": "У базі немає даних, що стосуються цього питання.",
+                "sources": [], "cited": []}
+    prompt = RAG_PROMPT.format(context=format_context(hits), question=question)
+    text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.1)
+    return {"answer": text, "sources": hits, "cited": extract_citations(text, len(hits))}
+
+
+def print_answer(result: dict) -> None:
+    print("\n💬", result["answer"])
+    if result["sources"]:
+        print("\n📚 Джерела, на які є посилання:")
+        for n in result["cited"] or range(1, len(result["sources"]) + 1):
+            m = result["sources"][n - 1]["meta"]
+            print(f"  [{n}] {m['date']} · {m['source']} · схожість {result['sources'][n - 1]['score']}")
+        if not result["cited"]:
+            print("  ⚠️ Модель не поставила жодного посилання — перевір відповідь уважно!")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Питання до бази зведень")
+    parser.add_argument("--date")
+    parser.add_argument("--from", dest="date_from")
+    parser.add_argument("--to", dest="date_to")
+    parser.add_argument("--topic")
+    args = parser.parse_args()
+    filters = {k: v for k, v in vars(args).items() if v}
+    print("Фільтри:", filters or "немає")
+    while True:
+        q = input("\n❓ Питання (порожньо — вихід): ").strip()
+        if not q:
+            break
+        print_answer(answer(q, **filters))</code></pre>
+<pre><code>python -m analyst.rag --date 2026-12-09</code></pre>
+<p>Питання: «Чи працює міст через Сріблянку?», «Які ризики в охороні здоров'я?», «Скільки коштує ремонт мосту?», «Який рецепт борщу?»</p>
+<div class="done-criteria">відповіді з посиланнями; на питання про борщ — «немає даних» без виклику LLM (миттєво).</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Підбери поріг</h4>
+<p>Тимчасово додай у <code>answer()</code> друк схожостей усіх результатів (до фільтрації). Задай 5 релевантних і 5 «чужих» питань (погода в Парижі, рецепти, футбол). Запиши в журнал схожості найкращого результату для кожного.</p>
+<div class="done-criteria">ти обрав <code>MIN_SCORE</code>, що розділяє дві групи, і пояснив вибір.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Перевір посилання вручну</h4>
+<p>Для 5 відповідей відкрий файли-джерела і перевір: чи справді твердження з <code>[n]</code> є у документі n? Порахуй точність посилань.</p>
+<div class="done-criteria">у журналі: «перевірено X тверджень, коректних Y». Якщо точність низька — спробуй <code>temperature=0</code> або більшу модель.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5 ⭐. Розбір дат з питання (self-query)</h4>
+<p>Напиши функцію, яка з питання на кшталт «що було з пальним тиждень тому?» витягує період за допомогою LLM у JSON:</p>
+<pre data-file="playground/12_self_query.py"><code>import sys, pathlib, json
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.llm import ask
+from analyst.loader import list_dates
+from analyst.rag import answer, print_answer
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "date_from": {"type": "string"},
+        "date_to": {"type": "string"},
+    },
+    "required": ["date_from", "date_to"],
+}
+
+
+def parse_period(question: str, today: str) -> dict:
+    prompt = (
+        f"Сьогодні {today}. Доступні дати зведень: {', '.join(list_dates())}.\n"
+        "Визнач, за який період питає користувач. Поверни date_from і date_to у форматі РРРР-ММ-ДД. "
+        "Якщо період не вказано — порожній рядок.\n"
+        f"Питання: {question}"
+    )
+    data = json.loads(ask(prompt, json_schema=SCHEMA, temperature=0))
+    return {k: v for k, v in data.items() if v}
+
+
+q = "Що було з цінами на пальне тиждень тому?"
+period = parse_period(q, today="2026-12-09")
+print("Період:", period)
+print_answer(answer(q, **period))</code></pre>
+<div class="done-criteria">для «тиждень тому» модель визначає 2026-12-02. Перевір ще 3 формулювання: «сьогодні», «за весь період», «2 грудня».</div></li>
+</ul></div>
+<p>🎉 <strong>Рівень 2 завершено!</strong> У тебе працює RAG з векторною БД, фільтрами дат і посиланнями. Зроби <code>git commit</code> і <code>pip freeze > requirements.txt</code>.</p>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо поріг схожості MIN_SCORE?","options":["Щоб пришвидшити ембедінги","Щоб не давати LLM нерелевантні фрагменти і чесно відповідати «немає даних»","Щоб збільшити k","Для сортування"],"a":1,"why":"Пошук завжди щось повертає; поріг відсікає шум і запобігає вигадкам."},
+{"q":"Модель поставила посилання [9], а джерел було 6. Що робить наш extract_citations?","options":["Падає з помилкою","Ігнорує неіснуючий номер","Додає 3 джерела","Перезапускає запит"],"a":1,"why":"Ми фільтруємо номери поза діапазоном 1..n."},
+{"q":"Як правильно обробити питання «Чи працює міст зараз?» найнадійніше?","options":["Пошук без фільтрів","Явний фільтр за найпізнішою датою","Підвищити температуру","Зменшити k до 1"],"a":1,"why":"Явний фільтр дати — найнадійніший спосіб отримати актуальні дані."},
+{"q":"Що таке self-query (розбір запиту)?","options":["Користувач сам шукає документи","LLM витягує з питання параметри фільтрів (дати, тему), які потім використовує пошук","Повторний запит при помилці","Запит без LLM"],"a":1,"why":"«Тиждень тому» → date_from/date_to — і далі звичайний пошук з фільтром."},
+{"q":"Навіщо в RAG_PROMPT інструкція «вказуй дату кожного факту»?","options":["Для довжини відповіді","Щоб у відповідях по кількох датах не змішувались стара і нова інформація","Так вимагає ChromaDB","Щоб модель працювала швидше"],"a":1,"why":"Коли фільтра немає, дати в тексті відповіді — захист від плутанини."},
+{"q":"Яка температура використовується в rag.answer і чому?","options":["1.0 — для різноманітності","0.1 — щоб відповіді були точними й стабільними","Не передається","2.0"],"a":1,"why":"RAG-відповіді мають бути фактичними."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -1,0 +1,12 @@
+[
+  {"question": "На скільки відсотків відновлено підстанцію «Північна» станом на 9 грудня?", "date": "2026-12-09", "expected_source": "energy.txt", "must_contain": ["95"]},
+  {"question": "Чому закрили міст через Сріблянку і на скільки збільшився шлях?", "date": "2026-12-09", "expected_source": "transport.txt", "must_contain": ["12"]},
+  {"question": "Скільки випадків ГРВІ зареєстровано за тиждень до 9 грудня?", "date": "2026-12-09", "expected_source": "health.txt", "must_contain": ["390"]},
+  {"question": "У яких школах запроваджено карантин?", "date": "2026-12-09", "expected_source": "health.txt", "must_contain": ["4", "7"]},
+  {"question": "Скільки коштував бензин А-95 2 грудня?", "date": "2026-12-02", "expected_source": "economy.txt", "must_contain": ["54,90"]},
+  {"question": "Скільки мешканців залишилися без води через аварію на вулиці Садовій?", "date": "2026-12-02", "expected_source": "utilities.txt", "must_contain": ["3 000"]},
+  {"question": "Де розгорнуто пункти обігріву?", "date": "2026-12-09", "expected_source": "utilities.txt", "must_contain": ["школ", "будинку культури"]},
+  {"question": "На скільки днів вистачає запасу інсуліну станом на 9 грудня?", "date": "2026-12-09", "expected_source": "health.txt", "must_contain": ["14"]},
+  {"question": "Скільки ДТП сталося за тиждень до 2 грудня?", "date": "2026-12-02", "expected_source": "transport.txt", "must_contain": ["6"]},
+  {"question": "Яка ціна на хліб «Український»?", "date": "2026-12-09", "expected_source": "economy.txt", "must_contain": ["28"]}
+]

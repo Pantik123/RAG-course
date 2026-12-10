@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 10 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m10" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Читати txt, pdf і docx в єдиний формат Document|Обирати стратегію чанкінгу, розмір і перекриття|Додавати до чанків метадані (дата, джерело, тема) та контекстний заголовок|Написати analyst/loader.py і analyst/chunker.py"></header>
+<div id="toc"></div>
+
+<h2>1. Якість RAG починається з даних</h2>
+<p>Правило «сміття на вході — сміття на виході» в RAG працює на повну. Якщо текст з PDF прочитався з помилками або важливий факт розрізало між двома чанками — жодна LLM не врятує.</p>
+
+<h3>Формати документів</h3>
+<table>
+<tr><th>Формат</th><th>Як читаємо</th><th>Підводні камені</th></tr>
+<tr><td>.txt / .md</td><td>напряму</td><td>Кодування (завжди UTF-8)</td></tr>
+<tr><td>.docx</td><td>бібліотека <code>python-docx</code></td><td>Таблиці читаються окремо (<code>doc.tables</code>)</td></tr>
+<tr><td>.pdf з текстом</td><td>бібліотека <code>pypdf</code></td><td>Колонки, колонтитули, переноси слів</td></tr>
+<tr><td>.pdf-скан (картинка)</td><td>потрібне OCR (розпізнавання)</td><td><code>pypdf</code> поверне порожній текст! Рішення: Tesseract з українською мовою або мультимодальна LLM</td></tr>
+</table>
+
+<h3>Метадані — паспорт документа</h3>
+<p>Для кожного документа зберігаємо:</p>
+<table>
+<tr><th>Поле</th><th>Приклад</th><th>Навіщо</th></tr>
+<tr><td><code>date</code></td><td>"2026-12-09"</td><td>Показувати користувачу, фільтрувати точну дату</td></tr>
+<tr><td><code>date_int</code></td><td>20261209</td><td>Фільтрувати діапазон «з … по …» (БД вміє порівнювати лише числа)</td></tr>
+<tr><td><code>source</code></td><td>"transport.txt"</td><td>Посилання на джерело</td></tr>
+<tr><td><code>topic</code></td><td>"transport"</td><td>Фільтр за темою</td></tr>
+<tr><td><code>title</code></td><td>"ЗВЕДЕННЯ: ТРАНСПОРТ І ДОРОГИ"</td><td>Контекстний заголовок чанка</td></tr>
+</table>
+<p>Домовленість курсу: файли лежать у <code>data/reports/РРРР-ММ-ДД/тема.розширення</code>. Дата береться з назви папки. Для реальних даних можна витягувати дату з тексту (регулярним виразом або LLM) — це одна з ідей для розвитку.</p>
+
+<h2>2. Чанкінг: як різати</h2>
+<p><strong>Чанк</strong> — шматок документа, який окремо індексується і знаходиться пошуком.</p>
+<table>
+<tr><th>Стратегія</th><th>Як</th><th>Оцінка</th></tr>
+<tr><td>Фіксований розмір</td><td>Кожні N символів</td><td>Просто, але ріже посеред речення ❌</td></tr>
+<tr><td>За абзацами</td><td>Розділювач — порожній рядок</td><td>Природно, але абзаци бувають і з 1 рядка, і на сторінку</td></tr>
+<tr><td><strong>Рекурсивна</strong> ✅</td><td>Абзаци → якщо задовгий, то речення; склеюємо до ліміту</td><td>Баланс природних меж і контрольованого розміру. <strong>Наш вибір</strong></td></tr>
+<tr><td>Семантична</td><td>Ріжемо там, де різко змінюється зміст (за ембедінгами)</td><td>Якісно, але повільно і складно</td></tr>
+<tr><td>За структурою</td><td>За заголовками/розділами документа</td><td>Чудово для документів з чіткою структурою</td></tr>
+</table>
+
+<h3>Розмір і перекриття</h3>
+<ul>
+<li><strong>Малі чанки</strong> (200–400 символів): точний пошук, але втрачається контекст («він зріс на 86%» — хто «він»?).</li>
+<li><strong>Великі</strong> (2000+): контекст є, але ембедінг розмитий, і в промпт іде багато зайвого.</li>
+<li><strong>Золота середина</strong> для зведень: 600–1000 символів.</li>
+<li><strong>Перекриття (overlap)</strong> 10–20%: кінець попереднього чанка повторюється на початку наступного, щоб факт на межі не загубився.</li>
+</ul>
+<div class="flow">
+  <div class="box">чанк 1<small>…абзац А, абзац Б</small></div>
+  <div class="box hl">перекриття<small>кінець Б</small></div>
+  <div class="box">чанк 2<small>абзац В, абзац Г…</small></div>
+</div>
+
+<h3>Контекстний заголовок — простий трюк з великим ефектом</h3>
+<p>Чанк «Завантаженість ліжкового фонду — 81%» сам по собі не каже, <em>коли</em> і <em>про що</em>. Додамо на початок кожного чанка: <code>[2026-12-09 | ЗВЕДЕННЯ: ОХОРОНА ЗДОРОВ'Я]</code>. Тепер і ембедінг, і LLM знають контекст.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: просунуті підходи</summary>
+<ul>
+<li><strong>Contextual retrieval:</strong> LLM для кожного чанка пише 1–2 речення «про що цей шматок у контексті всього документа» і додає їх перед індексацією. Помітно покращує пошук, але коштує по одному виклику LLM на чанк.</li>
+<li><strong>Parent-child (small-to-big):</strong> шукаємо по малих чанках (точність), а в LLM передаємо більший «батьківський» шматок (контекст).</li>
+<li><strong>Таблиці:</strong> перетворюй рядки таблиць на речення («Показник: X; значення: Y; дата: Z») — ембедінги краще працюють з текстом.</li>
+<li><strong>Дедуплікація:</strong> однакові абзаци в різних зведеннях (шаблонні фрази) засмічують пошук — їх варто відфільтрувати.</li>
+<li>Розмір чанка краще міряти в токенах, а не символах; для простоти ми використовуємо символи.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<p>Встанови бібліотеки: <code>pip install pypdf python-docx</code></p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. analyst/loader.py</h4>
+<pre data-file="analyst/loader.py"><code>"""Завантаження документів з диска разом з метаданими."""
+from dataclasses import dataclass, field
+from datetime import date as Date
+from pathlib import Path
+
+from analyst import config
+
+SUPPORTED = {".txt", ".md", ".pdf", ".docx"}
+
+
+@dataclass
+class Document:
+    text: str
+    meta: dict = field(default_factory=dict)
+
+
+def read_file(path: Path) -> str:
+    """Повертає текст файлу будь-якого підтримуваного формату."""
+    suffix = path.suffix.lower()
+    if suffix in (".txt", ".md"):
+        return path.read_text(encoding="utf-8")
+    if suffix == ".pdf":
+        from pypdf import PdfReader
+        return "\n\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+    if suffix == ".docx":
+        import docx  # пакет python-docx
+        document = docx.Document(path)
+        parts = [p.text for p in document.paragraphs if p.text.strip()]
+        for table in document.tables:  # таблиці перетворюємо на рядки тексту
+            for row in table.rows:
+                parts.append(" | ".join(cell.text.strip() for cell in row.cells))
+        return "\n\n".join(parts)
+    raise ValueError(f"Непідтримуваний формат: {path.name}")
+
+
+def list_dates(root: str = config.DATA_DIR) -> list[str]:
+    """Усі дати (назви папок формату РРРР-ММ-ДД), відсортовані."""
+    dates = []
+    for p in Path(root).iterdir():
+        try:
+            Date.fromisoformat(p.name)
+            dates.append(p.name)
+        except ValueError:
+            pass
+    return sorted(dates)
+
+
+def load_reports(root: str = config.DATA_DIR, date: str | None = None) -> list[Document]:
+    """Читає data/reports/РРРР-ММ-ДД/&lt;тема&gt;.&lt;розширення&gt;. Якщо date задано — лише цю дату."""
+    docs = []
+    for d in ([date] if date else list_dates(root)):
+        for path in sorted((Path(root) / d).iterdir()):
+            if path.suffix.lower() not in SUPPORTED:
+                continue
+            text = read_file(path).strip()
+            if not text:
+                print(f"⚠️ Порожній документ (можливо, скан без тексту): {path}")
+                continue
+            docs.append(Document(text=text, meta={
+                "date": d,
+                "date_int": int(d.replace("-", "")),
+                "source": path.name,
+                "topic": path.stem,
+                "title": text.splitlines()[0].strip()[:100],
+            }))
+    return docs
+
+
+if __name__ == "__main__":
+    docs = load_reports()
+    print(f"Завантажено документів: {len(docs)}; дати: {list_dates()}")
+    for doc in docs[:3]:
+        print(doc.meta)</code></pre>
+<div class="done-criteria"><code>python -m analyst.loader</code> показує 10 документів і дві дати.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. analyst/chunker.py</h4>
+<pre data-file="analyst/chunker.py"><code>"""Нарізка документів на чанки з перекриттям і контекстним заголовком."""
+import re
+
+from analyst.loader import Document
+
+
+def split_text(text: str, chunk_size: int = 800, overlap: int = 150) -> list[str]:
+    """Ділить текст на шматки до ~chunk_size символів.
+
+    Спершу по абзацах; задовгі абзаци — по реченнях. Потім склеює
+    одиниці в чанки. Сусідні чанки перекриваються на ~overlap символів.
+    """
+    units = []
+    for par in re.split(r"\n\s*\n", text):
+        par = par.strip()
+        if not par:
+            continue
+        if len(par) &lt;= chunk_size:
+            units.append(par)
+        else:
+            units.extend(s.strip() for s in re.split(r"(?&lt;=[.!?])\s+", par) if s.strip())
+
+    chunks, current = [], ""
+    for unit in units:
+        if current and len(current) + len(unit) + 2 > chunk_size:
+            chunks.append(current)
+            tail = current[-overlap:] if overlap else ""
+            if " " in tail:  # перекриття починаємо з цілого слова
+                tail = tail[tail.find(" ") + 1:]
+            current = f"…{tail}\n\n{unit}" if tail else unit
+        else:
+            current = f"{current}\n\n{unit}" if current else unit
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def chunk_documents(docs: list[Document], chunk_size: int = 800,
+                    overlap: int = 150) -> list[Document]:
+    """Перетворює документи на чанки, кожен — з метаданими і заголовком [дата | назва]."""
+    result = []
+    for doc in docs:
+        for i, piece in enumerate(split_text(doc.text, chunk_size, overlap)):
+            meta = {**doc.meta, "chunk": i, "id": f"{doc.meta['date']}/{doc.meta['source']}#{i}"}
+            header = f"[{doc.meta['date']} | {doc.meta['title']}]\n"
+            result.append(Document(text=header + piece, meta=meta))
+    return result
+
+
+if __name__ == "__main__":
+    sample = "Перше речення. Друге речення.\n\nДругий абзац трохи довший за перший."
+    print(split_text(sample, chunk_size=40, overlap=10))</code></pre>
+<div class="done-criteria"><code>python -m analyst.chunker</code> показує кілька шматків, і другий починається з «…» та кінця попереднього.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Огляд чанків</h4>
+<pre data-file="playground/10_chunks.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.chunker import chunk_documents
+from analyst.loader import load_reports
+
+docs = load_reports()
+for size in (300, 800, 1500):
+    chunks = chunk_documents(docs, chunk_size=size, overlap=size // 5)
+    lengths = [len(c.text) for c in chunks]
+    print(f"size={size:>4}: чанків={len(chunks):>3}, "
+          f"середня довжина={sum(lengths) // len(lengths)}, макс={max(lengths)}")
+
+chunks = chunk_documents(docs)
+print("\nПриклад чанка:\n", chunks[5].text, "\n", chunks[5].meta)</code></pre>
+<div class="done-criteria">таблиця для трьох розмірів і приклад чанка з заголовком і метаданими.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Як розмір чанка впливає на пошук</h4>
+<p>Візьми <code>most_similar</code> з модуля 8 і для трьох розмірів (300, 800, 1500) знайди top-3 за запитами «запас інсуліну», «об'їзд мосту», «пункти обігріву». Порівняй, у якому варіанті знайдений фрагмент найточніше відповідає на запит.</p>
+<div class="done-criteria">висновок у журналі: який розмір найкращий для наших даних і чому.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. PDF і DOCX</h4>
+<p>Збережи будь-яке зведення в Word як <code>playground/test.docx</code> і як PDF <code>playground/test.pdf</code> (Файл → Зберегти як → PDF). Додай у Word-файл невелику таблицю. Перевір:</p>
+<pre data-file="playground/10_files.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from pathlib import Path
+from analyst.loader import read_file
+print(read_file(Path("playground/test.docx")))
+print(read_file(Path("playground/test.pdf")))</code></pre>
+<div class="done-criteria">текст обох файлів прочитано, таблиця — у вигляді рядків з «|». Якщо маєш скан-PDF — переконайся, що він дає попередження про порожній текст.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо потрібне перекриття (overlap) між чанками?","options":["Щоб збільшити кількість чанків","Щоб факт, що опинився на межі двох чанків, не загубився","Для економії пам'яті","Так вимагає векторна БД"],"a":1,"why":"Повтор кінця попереднього чанка зберігає контекст на межах."},
+{"q":"Чим погані дуже малі чанки (100–200 символів)?","options":["Їх не можна індексувати","Втрачається контекст: незрозуміло, про що і коли йдеться","Вони займають більше місця","Ембедінги стають довшими"],"a":1,"why":"«Зріс на 86%» без контексту — незрозуміло, що саме зросло."},
+{"q":"Навіщо поле date_int (20261209), якщо вже є date ('2026-12-09')?","options":["Дублювання для надійності","Векторна БД порівнює на більше/менше лише числа — так фільтруємо діапазон дат","Для сортування файлів","Цього вимагає pypdf"],"a":1,"why":"ChromaDB підтримує $gte/$lte лише для чисел."},
+{"q":"pypdf повернув порожній текст для PDF-файлу. Найімовірніше…","options":["Файл пошкоджений","Це скан (картинка), потрібне OCR","Неправильне кодування","Файл задовгий"],"a":1,"why":"У сканованому PDF немає текстового шару — лише зображення."},
+{"q":"Що дає контекстний заголовок [дата | назва] на початку чанка?","options":["Лише красу","Ембедінг і LLM знають, коли і про що цей фрагмент","Пришвидшує пошук","Зменшує розмір"],"a":1,"why":"Чанк стає самодостатнім: зрозуміло, до якої дати і теми він належить."},
+{"q":"Яка стратегія чанкінгу використовується в курсі?","options":["Фіксовані 500 символів","Рекурсивна: абзаци → речення, склеювання до ліміту з перекриттям","Одне речення = один чанк","Весь документ = один чанк"],"a":1,"why":"Рекурсивна стратегія поважає природні межі тексту і контролює розмір."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

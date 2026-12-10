@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 16 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m16" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Поєднувати семантичний і лексичний (BM25) пошук через Reciprocal Rank Fusion|Знати, що таке реранкінг і переписування запиту|Будувати тестовий набір і вимірювати якість пошуку та відповідей|Використовувати LLM як суддю (LLM-as-judge)|Покращувати систему експериментами з цифрами, а не «на око»"></header>
+<div id="toc"></div>
+
+<h2>1. «Начебто працює» — не метрика</h2>
+<p>Ти змінив розмір чанка, промпт або модель. Стало краще чи гірше? Перевірити 2–3 питання вручну — це лотерея: покращення на одному питанні може зламати п'ять інших. Професійна розробка RAG — це <strong>цикл експериментів з вимірюванням</strong>:</p>
+<div class="flow">
+  <div class="box">Тестовий набір<small>питання + очікування</small></div><span class="arrow">→</span>
+  <div class="box">Запуск оцінювання<small>метрики</small></div><span class="arrow">→</span>
+  <div class="box hl">Одна зміна<small>чанк / k / промпт / пошук</small></div><span class="arrow">→</span>
+  <div class="box">Порівняння<small>краще? залишаємо</small></div>
+</div>
+
+<h2>2. Метрики</h2>
+<table>
+<tr><th>Що міряємо</th><th>Метрика</th><th>Як рахуємо</th></tr>
+<tr><td>Пошук</td><td><strong>Hit@k</strong></td><td>Частка питань, для яких потрібне джерело є серед k знайдених</td></tr>
+<tr><td>Відповідь</td><td><strong>Точність (accuracy)</strong></td><td>Відповідь містить очікувані ключові факти (числа, назви)</td></tr>
+<tr><td>Відповідь</td><td><strong>Обґрунтованість (faithfulness)</strong></td><td>Усі твердження підтверджуються контекстом — перевіряє LLM-суддя</td></tr>
+<tr><td>Система</td><td>Час відповіді</td><td>Секунди на питання</td></tr>
+</table>
+<div class="tip"><span class="label">💡 Діагностика за метриками</span>
+Низький Hit@k → проблема в <strong>пошуку</strong> (чанкінг, ембедінги, гібридний пошук).<br>
+Високий Hit@k, але низька точність → проблема в <strong>генерації</strong> (промпт, модель, k).<br>
+Висока точність, але низька обґрунтованість → модель <strong>домішує власні знання</strong> — посилюй інструкції.</div>
+
+<h2>3. Гібридний пошук</h2>
+<p>З модуля 8 пам'ятаємо: семантичний пошук погано знаходить точні коди і номери («Т-1012», «школа №7»), а пошук за словами — синоніми. Поєднаємо обидва:</p>
+<ul>
+<li><strong>BM25</strong> — класичний алгоритм пошуку за словами (на ньому десятиліттями працювали пошуковики). Враховує, як часто слово трапляється в чанку і наскільки воно рідкісне в усій базі.</li>
+<li><strong>Reciprocal Rank Fusion (RRF)</strong> — простий спосіб злити два списки: кожен результат отримує бали <code>1 / (60 + позиція)</code> з кожного списку, бали сумуються. Не треба зводити різні шкали оцінок — важливі лише позиції.</li>
+</ul>
+<div class="example"><span class="label">📌 Приклад RRF</span>
+Чанк А: 1-й у векторному, 5-й у BM25 → 1/61 + 1/65 = 0.0318<br>
+Чанк Б: 3-й у векторному, 1-й у BM25 → 1/63 + 1/61 = 0.0323 ← вище<br>
+Чанк В: 2-й у векторному, немає в BM25 → 1/62 = 0.0161</div>
+<div class="note"><span class="label">ℹ️ Українська морфологія</span>«міст», «мосту», «мостом» — для BM25 це різні слова. Повноцінне рішення — лематизація (бібліотеки pymorphy3 з українським словником або stanza). Ми використаємо простий трюк «обрізання»: беремо перші 6 літер слова — «відключення» і «відключень» стають однаковими.</div>
+
+<h2>4. Реранкінг і переписування запиту</h2>
+<ul>
+<li><strong>Реранкінг:</strong> пошук швидко знаходить 20–30 кандидатів, а повільніша, але точніша модель-<em>реранкер</em> (cross-encoder, напр. <code>BAAI/bge-reranker-v2-m3</code>) оцінює кожну пару «питання–чанк» і залишає найкращі 5. Часто дає найбільший приріст якості.</li>
+<li><strong>Переписування запиту:</strong> LLM перетворює «а що там з лікарнею?» на «завантаженість Центральної лікарні, відділення інтенсивної терапії».</li>
+</ul>
+
+<h2>5. LLM як суддя</h2>
+<p>Перевіряти обґрунтованість відповідей вручну довго. LLM можна попросити виступити суддею: «Ось контекст і відповідь. Чи всі твердження підтверджуються контекстом?». Суддя теж помиляється, тому: використовуй найсильнішу доступну модель, температуру 0, і періодично перевіряй суддю вибірково вручну.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено</summary>
+<ul>
+<li>Готові фреймворки оцінювання RAG: <strong>Ragas</strong>, <strong>DeepEval</strong>, <strong>TruLens</strong> — мають десятки метрик (context precision/recall, answer relevancy…).</li>
+<li><strong>MRR</strong> (Mean Reciprocal Rank) — враховує, на якій позиції знайдено правильне джерело, а не лише «чи є в top-k».</li>
+<li>Тестовий набір має бути різноманітним: прості факти, синтез з кількох документів, питання про зміни, питання без відповіді, питання з кодами/номерами.</li>
+<li>Тримай набір у Git і розширюй його кожного разу, коли користувач знаходить помилку (регресійні тести).</li>
+<li>Модель-реранкер можна підключити через <code>sentence-transformers</code>: <code>CrossEncoder("BAAI/bge-reranker-v2-m3").predict([(q, chunk), ...])</code>; потребує PyTorch (~2 ГБ).</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<p>Встанови: <code>pip install rank-bm25</code></p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. analyst/retrieval.py — гібридний пошук</h4>
+<pre data-file="analyst/retrieval.py"><code>"""Гібридний пошук: семантичний (ChromaDB) + лексичний (BM25), злиття через RRF."""
+import re
+
+from rank_bm25 import BM25Okapi
+
+from analyst.store import build_where, get_collection, search
+
+
+def tokenize(text: str) -> list[str]:
+    """Слова в нижньому регістрі, обрізані до 6 літер (простий «стемінг» для української)."""
+    return [w[:6] for w in re.findall(r"\w+", text.lower())]
+
+
+def bm25_search(query: str, k: int = 20, **filters) -> list[dict]:
+    data = get_collection().get(where=build_where(**filters), include=["documents", "metadatas"])
+    if not data["ids"]:
+        return []
+    bm25 = BM25Okapi([tokenize(d) for d in data["documents"]])
+    scores = bm25.get_scores(tokenize(query))
+    best = sorted(range(len(scores)), key=lambda i: -scores[i])[:k]
+    return [{"text": data["documents"][i], "meta": data["metadatas"][i], "score": float(scores[i])}
+            for i in best if scores[i] > 0]
+
+
+def hybrid_search(query: str, k: int = 6, candidates: int = 20, rrf_k: int = 60,
+                  **filters) -> list[dict]:
+    """Об'єднує векторний і BM25 пошук методом Reciprocal Rank Fusion."""
+    fused = {}
+    for name, results in (("vector", search(query, k=candidates, **filters)),
+                          ("bm25", bm25_search(query, k=candidates, **filters))):
+        for rank, hit in enumerate(results):
+            entry = fused.setdefault(hit["meta"]["id"], {
+                "text": hit["text"], "meta": hit["meta"],
+                "vector_score": 0.0, "bm25_score": 0.0, "score": 0.0,
+            })
+            entry[f"{name}_score"] = hit["score"]
+            entry["score"] += 1 / (rrf_k + rank + 1)
+    return sorted(fused.values(), key=lambda h: -h["score"])[:k]
+
+
+if __name__ == "__main__":
+    for q in ["Т-1012", "школа №7", "проблеми зі світлом"]:
+        print(f"\n=== {q}")
+        for h in hybrid_search(q, k=3):
+            print(f"  rrf={h['score']:.4f} vec={h['vector_score']:.2f} bm25={h['bm25_score']:.2f} "
+                  f"| {h['meta']['id']}")</code></pre>
+<div class="done-criteria"><code>python -m analyst.retrieval</code> знаходить для «Т-1012» чанки транспорту з високим bm25.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Підключи гібридний пошук до RAG</h4>
+<p>У <code>analyst/rag.py</code> заміни функцію <code>answer</code> на версію з параметром <code>hybrid</code>:</p>
+<pre data-file="analyst/rag.py (замінити функцію answer)"><code>def answer(question: str, k: int = 6, hybrid: bool = False, **filters) -> dict:
+    """filters: date, date_from, date_to, topic. hybrid=True — векторний + BM25 пошук."""
+    if hybrid:
+        from analyst.retrieval import hybrid_search
+        hits = hybrid_search(question, k=k, **filters)
+        if not hits or max(h["vector_score"] for h in hits) &lt; MIN_SCORE:
+            hits = []  # навіть найкращий за змістом результат нерелевантний
+    else:
+        hits = [h for h in search(question, k=k, **filters) if h["score"] >= MIN_SCORE]
+    if not hits:
+        return {"answer": "У базі немає даних, що стосуються цього питання.",
+                "sources": [], "cited": []}
+    prompt = RAG_PROMPT.format(context=format_context(hits), question=question)
+    text = ask(prompt, system=ANALYST_SYSTEM, temperature=0.1)
+    return {"answer": text, "sources": hits, "cited": extract_citations(text, len(hits))}</code></pre>
+<div class="done-criteria">старий виклик <code>answer(q)</code> працює як раніше, а <code>answer(q, hybrid=True)</code> — з гібридним пошуком.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Скрипт оцінювання eval/run_eval.py</h4>
+<p>Тестовий набір уже є: <code>data/eval_questions.json</code> (ти скопіював його в модулі 4) — 10 питань з очікуваним джерелом і ключовими фактами.</p>
+<pre data-file="eval/run_eval.py"><code>"""Оцінювання якості RAG на тестових питаннях.
+
+    python eval/run_eval.py                 # базовий (векторний) пошук
+    python eval/run_eval.py --hybrid        # гібридний пошук
+    python eval/run_eval.py --judge         # + перевірка обґрунтованості LLM-суддею
+"""
+import argparse
+import json
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.llm import ask
+from analyst.rag import answer, format_context
+from analyst.retrieval import hybrid_search
+from analyst.store import search
+
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {"faithful": {"type": "boolean"}, "reason": {"type": "string"}},
+    "required": ["faithful", "reason"],
+}
+
+
+def _n(s: str) -> str:
+    """Нормалізація для порівняння: без пробілів, кома = крапка, нижній регістр."""
+    return s.lower().replace(" ", "").replace(" ", "").replace(",", ".")
+
+
+def hit(item: dict, hits: list[dict]) -> bool:
+    return any(h["meta"]["source"] == item["expected_source"] and h["meta"]["date"] == item["date"]
+               for h in hits)
+
+
+def judge(question: str, context: str, answer_text: str) -> dict:
+    prompt = (
+        "Ти — суворий перевіряючий. Чи КОЖНЕ твердження у відповіді підтверджується контекстом?\n\n"
+        f"{context}\n\nПитання: {question}\nВідповідь: {answer_text}\n\n"
+        "faithful=true лише якщо немає жодного непідтвердженого твердження. reason — коротко чому."
+    )
+    return json.loads(ask(prompt, json_schema=JUDGE_SCHEMA, temperature=0))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--questions", default="data/eval_questions.json")
+    parser.add_argument("--k", type=int, default=3)  # навчальні дані малі (~6 чанків на дату)
+    parser.add_argument("--hybrid", action="store_true")
+    parser.add_argument("--judge", action="store_true")
+    args = parser.parse_args()
+
+    items = json.loads(pathlib.Path(args.questions).read_text(encoding="utf-8"))
+    rows = []
+    for item in items:
+        filters = {"date": item["date"]}
+        hit_vec = hit(item, search(item["question"], k=args.k, **filters))
+        hit_hyb = hit(item, hybrid_search(item["question"], k=args.k, **filters))
+        start = time.time()
+        res = answer(item["question"], k=args.k, hybrid=args.hybrid, **filters)
+        row = {
+            "question": item["question"],
+            "hit_vector": hit_vec,
+            "hit_hybrid": hit_hyb,
+            "correct": all(_n(s) in _n(res["answer"]) for s in item["must_contain"]),
+            "seconds": round(time.time() - start, 1),
+            "answer": res["answer"],
+        }
+        if args.judge and res["sources"]:
+            verdict = judge(item["question"], format_context(res["sources"]), res["answer"])
+            row["faithful"], row["judge_reason"] = verdict["faithful"], verdict["reason"]
+        rows.append(row)
+        print(f"{'✅' if row['correct'] else '❌'} vec={'+' if hit_vec else '-'} "
+              f"hyb={'+' if hit_hyb else '-'} {row['seconds']:>5}s  {item['question']}")
+
+    n = len(rows)
+    summary = {
+        "mode": "hybrid" if args.hybrid else "vector",
+        "k": args.k,
+        f"hit@{args.k} vector": sum(r["hit_vector"] for r in rows) / n,
+        f"hit@{args.k} hybrid": sum(r["hit_hybrid"] for r in rows) / n,
+        "accuracy": sum(r["correct"] for r in rows) / n,
+        "avg_seconds": round(sum(r["seconds"] for r in rows) / n, 1),
+    }
+    judged = [r for r in rows if "faithful" in r]
+    if judged:
+        summary["faithfulness"] = sum(r["faithful"] for r in judged) / len(judged)
+    print("\n📊", json.dumps(summary, ensure_ascii=False, indent=1))
+
+    out = pathlib.Path("storage/eval") / f"eval_{time.strftime('%Y%m%d_%H%M%S')}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=2),
+                   encoding="utf-8")
+    print("💾", out)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<pre><code>python eval/run_eval.py
+python eval/run_eval.py --hybrid --judge</code></pre>
+<div class="note"><span class="label">ℹ️ Чому k=3</span>Навчальних даних мало: за кожну дату лише ~6 чанків. При k=6 пошук «знаходить» усе, і hit@6 завжди 100% — метрика нічого не показує. Тому за замовчуванням k=3. На реальних даних (сотні чанків) став <code>--k</code> таким самим, як у продукті.</div>
+<div class="done-criteria">виводяться ✅/❌ по кожному питанню і підсумкові метрики; результати збережено в <code>storage/eval/</code>. Запиши базові цифри в журнал — це твоя «точка відліку».</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Журнал експериментів</h4>
+<p>Проведи щонайменше 4 експерименти, змінюючи <strong>по одному параметру</strong>, і заповни таблицю в журналі:</p>
+<pre><code>| # | Зміна                       | hit@3 vec | hit@3 hyb | accuracy | faithful | сек |
+|---|-----------------------------|-----------|-----------|----------|----------|-----|
+| 0 | базова (chunk 800, k=3)     |           |           |          |          |     |
+| 1 | --hybrid                    |           |           |          |          |     |
+| 2 | chunk_size=400 (+ --rebuild)|           |           |          |          |     |
+| 3 | --k 2                       |           |           |          |          |     |
+| 4 | інша модель (qwen2.5:3b)    |           |           |          |          |     |</code></pre>
+<div class="done-criteria">таблиця заповнена; обрано найкращу конфігурацію і зафіксовано її в коді (і в Git).</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Твої власні питання</h4>
+<p>Візьми 10 питань, які ти записав у модулі 3, і «провальні» запити з модуля 8. Додай їх у <code>data/eval_questions.json</code> у тому ж форматі (для навчальних даних визнач очікуване джерело і ключові факти, переглянувши файли). Обов'язково додай 2 питання, на які відповіді в даних немає, з <code>"must_contain": ["немає"]</code>.</p>
+<div class="done-criteria">у наборі 20+ питань; оцінювання проходить.</div></li>
+
+<li class="task" data-task="t6"><h4>Завдання 6 ⭐. Перевір суддю</h4>
+<p>Візьми 5 відповідей, які суддя позначив <code>faithful=true</code>, і 5 — <code>false</code> (або навмисно зіпсуй відповідь, додавши вигадане число). Чи погоджуєшся ти з суддею?</p>
+<div class="done-criteria">у журналі: суддя погодився зі мною в X з 10 випадків.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Що вимірює Hit@k?","options":["Швидкість відповіді","Частку питань, для яких правильне джерело є серед k знайдених","Кількість токенів","Точність LLM"],"a":1,"why":"Hit@k — метрика якості пошуку (retrieval)."},
+{"q":"Hit@k високий, але відповіді часто неправильні. Де шукати проблему?","options":["У пошуку","У генерації: промпт, модель, кількість контексту","У ChromaDB","У ембедінгах"],"a":1,"why":"Потрібні документи знаходяться — значить, проблема в тому, як LLM їх використовує."},
+{"q":"Як працює Reciprocal Rank Fusion?","options":["Усереднює оцінки схожості","Сумує бали 1/(60+позиція) з кожного списку результатів","Бере лише перший результат кожного пошуку","Перемножує оцінки"],"a":1,"why":"RRF залежить лише від позицій, тому не треба зводити різні шкали оцінок."},
+{"q":"Для якого запиту BM25 особливо корисний?","options":["«проблеми з теплом»","«школа №7» або «Т-1012»","«погіршення ситуації»","«що нового»"],"a":1,"why":"Точні коди й номери — сила лексичного пошуку."},
+{"q":"Що робить реранкер?","options":["Генерує відповідь","Точніше переоцінює пари «питання–чанк» серед кандидатів, знайдених швидким пошуком","Індексує документи","Перекладає запит"],"a":1,"why":"Двоетапна схема: швидкий пошук кандидатів → точний реранкінг."},
+{"q":"Чому в експериментах змінюють лише один параметр за раз?","options":["Так швидше","Щоб зрозуміти, яка саме зміна вплинула на метрики","Так вимагає Python","Щоб економити токени"],"a":1,"why":"Інакше неможливо відокремити ефект кожної зміни."},
+{"q":"Як зменшити ризик помилок LLM-судді?","options":["Підвищити температуру","Сильніша модель, температура 0 і вибіркова ручна перевірка","Давати судді менше контексту","Не використовувати контекст"],"a":1,"why":"Суддя — теж LLM; його потрібно калібрувати і перевіряти."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

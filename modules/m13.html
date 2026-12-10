@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 13 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m13" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Пояснити, чому для аналізу потрібні структуровані дані, а не лише текст|Описувати структуру даних моделями Pydantic і отримувати від LLM гарантований JSON|Валідувати відповідь, повторювати при помилці і перевіряти цитати|Зберігати «знімок» фактів на дату (кеш)|Формувати аналітичний висновок за фактами"></header>
+<div id="toc"></div>
+
+<h2>1. Від тексту до даних</h2>
+<p>RAG відповідає на питання. Але наші головні задачі — <em>висновки</em> і <em>порівняння в часі</em> — потребують іншого: перетворити неструктурований текст на <strong>таблицю фактів</strong>.</p>
+<div class="example"><span class="label">📌 Було → стало</span>
+<em>Текст:</em> «Завантаженість ліжкового фонду Центральної лікарні — 81% (243 з 300 ліжок).»<br>
+<em>Факт:</em>
+<pre><code>{
+  "topic": "охорона здоров'я",
+  "object": "Завантаженість Центральної лікарні",
+  "status": "Завантаженість ліжкового фонду зросла до 81%",
+  "value": "81%",
+  "severity": "середня",
+  "evidence": "Завантаженість ліжкового фонду Центральної лікарні — 81% (243 з 300 ліжок)"
+}</code></pre></div>
+<p>З таблицею фактів можна робити те, що з текстом неможливо: рахувати кількість загроз за темами, фільтрувати «лише високий рівень», <strong>зіставляти факти за різні дати кодом</strong> (модуль 15), будувати дашборди.</p>
+
+<h2>2. Як змусити LLM повернути правильний JSON</h2>
+<table>
+<tr><th>Рівень</th><th>Як</th><th>Надійність</th></tr>
+<tr><td>1. Попросити</td><td>«Відповідай у форматі JSON…» в промпті</td><td>Іноді ламається: зайвий текст, ```json, пропущені поля</td></tr>
+<tr><td>2. Обмежене декодування</td><td>Передати JSON-схему в <code>format</code> (Ollama) / structured outputs (Claude): модель <em>фізично</em> не може згенерувати токен, що порушує схему</td><td>Синтаксис гарантовано</td></tr>
+<tr><td>3. Валідація</td><td>Pydantic перевіряє типи, обов'язкові поля, допустимі значення</td><td>Ловимо все, що проскочило</td></tr>
+<tr><td>4. Повтор</td><td>При помилці — повторити запит з текстом помилки</td><td>Самовиправлення</td></tr>
+</table>
+<p>Ми використаємо всі чотири.</p>
+
+<h3>Pydantic — опис структури даних кодом</h3>
+<pre><code>from typing import Literal
+from pydantic import BaseModel, Field
+
+class Fact(BaseModel):
+    topic: Literal["енергетика", "транспорт", "охорона здоров'я", "ЖКГ", "економіка", "безпека", "інше"]
+    object: str = Field(description="Об'єкт або показник")
+    severity: Literal["низька", "середня", "висока"]
+
+Fact.model_json_schema()                 # → JSON-схема для LLM
+Fact.model_validate_json('{"topic": ...}')  # → перевірений об'єкт або ValidationError</code></pre>
+<p><code>Literal</code> обмежує значення переліком — модель не зможе написати «критична» замість «висока». <code>description</code> потрапляє в схему і працює як підказка для моделі.</p>
+
+<h2>3. Проєктування схеми фактів</h2>
+<ul>
+<li><strong>topic</strong> — фіксований перелік: так факти легко групувати.</li>
+<li><strong>object</strong> — <em>стала</em> назва об'єкта без дат і оцінок. Це критично для порівняння: якщо 2 грудня об'єкт названо «Міст через Сріблянку», а 9 грудня — «Сріблянський міст на Т-1012», код не зрозуміє, що це одне й те саме. Просимо модель про стабільні назви, а в модулі 15 додамо зіставлення за змістом.</li>
+<li><strong>value</strong> — число з одиницями, як рядок (так зберігаються «54,90 грн/л», «на 3 доби»).</li>
+<li><strong>severity</strong> — рівень загрози: основа для висновків.</li>
+<li><strong>evidence</strong> — дослівна цитата. Дає змогу <em>автоматично перевірити</em>, що факт не вигаданий: шукаємо цитату в оригінальному тексті.</li>
+</ul>
+<div class="warn"><span class="label">⚠️ Обмежене декодування ≠ правда</span>Схема гарантує <em>формат</em>, а не <em>зміст</em>. Модель може ідеально заповнити поле <code>value</code> вигаданим числом. Тому перевірка evidence важлива.</div>
+
+<h2>4. Знімок (snapshot) і кеш</h2>
+<p>Витяг фактів — повільна операція (один виклик LLM на документ). Тому результат для кожної дати зберігаємо у файл <code>storage/facts/2026-12-09.json</code> — «знімок обстановки». Повторні звернення читають файл миттєво. Якщо дані за дату змінилися — перераховуємо з <code>refresh=True</code>.</p>
+
+<h2>5. Висновки: код + LLM</h2>
+<p>Висновок формуємо в два кроки:</p>
+<ol>
+<li><strong>Код</strong> рахує статистику: скільки фактів з високим рівнем загрози, по яких темах.</li>
+<li><strong>LLM</strong> отримує факти (а не сирий текст!) і формулює висновок за схемою <code>Conclusion</code>: загальна оцінка, ризики, рекомендації.</li>
+</ol>
+<p>Факти компактніші за сирі тексти, тож навіть за 50 зведень вони вмістяться в контекст.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено</summary>
+<ul>
+<li>Pydantic-схема з вкладеними моделями містить <code>$defs</code>/<code>$ref</code> — Ollama їх підтримує. Якщо модель погано тримає складну схему — спрости її (менше полів, менше вкладеності).</li>
+<li>Для довгих документів витягуй факти по чанках, а потім дедуплікуй.</li>
+<li>Можна додати поле <code>trend</code> («покращення/погіршення/без змін»), якщо в самому зведенні є порівняння з минулим.</li>
+<li>Альтернатива — витяг сутностей і зв'язків у граф (GraphRAG, knowledge graph): «Міст —[закрито через]→ ремонт опори №3».</li>
+<li>Для Claude API в продакшні краще використовувати нативні structured outputs (<code>client.messages.parse(..., output_format=FactList)</code>) замість інструкції в промпті.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<p>Перевір, що Pydantic встановлено: <code>pip install pydantic</code> (зазвичай вже є разом з chromadb).</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Промпти для витягу і висновків</h4>
+<pre data-file="analyst/prompts.py (додати в кінець)"><code>EXTRACT_PROMPT = """Виділи зі зведення всі значущі факти про обстановку.
+Правила:
+- Один факт = один об'єкт або показник і його поточний стан.
+- object — коротка СТАЛА назва без дат і оцінок, щоб той самий об'єкт в іншому зведенні
+  називався так само (напр. "Підстанція «Північна»", "Ціна дизельного пального",
+  "Завантаженість Центральної лікарні", "Міст через р. Сріблянку").
+- value — головне число з одиницями виміру, як у тексті; якщо числа немає — порожній рядок.
+- severity — рівень загрози для життєдіяльності громади: низька / середня / висока.
+- evidence — ДОСЛІВНА цитата з тексту (до 200 символів), що підтверджує факт.
+- Не вигадуй фактів, яких немає в тексті.
+
+&lt;document date="{date}" source="{source}"&gt;
+{text}
+&lt;/document&gt;"""
+
+CONCLUSION_PROMPT = """Нижче — структуровані факти про обстановку станом на {date} у форматі JSON.
+Статистика: {stats}
+
+Сформуй аналітичний висновок:
+- overall — загальний рівень напруженості: низька / середня / висока;
+- summary — 2–3 речення загальної оцінки;
+- key_risks — до 5 ключових ризиків, у кожному конкретний показник;
+- recommendations — до 5 практичних рекомендацій для керівництва.
+Спирайся лише на факти.
+
+ФАКТИ:
+{facts}"""</code></pre>
+<div class="done-criteria">промпти додано.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. analyst/extract.py</h4>
+<pre data-file="analyst/extract.py"><code>"""Витяг структурованих фактів зі зведень і формування висновків.
+
+    python -m analyst.extract 2026-12-09            # факти + висновок
+    python -m analyst.extract 2026-12-09 --refresh  # перерахувати, ігноруючи кеш
+"""
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from analyst import config
+from analyst.llm import ask
+from analyst.loader import Document, load_reports
+from analyst.prompts import ANALYST_SYSTEM, CONCLUSION_PROMPT, EXTRACT_PROMPT
+
+Topic = Literal["енергетика", "транспорт", "охорона здоров'я", "ЖКГ", "економіка", "безпека", "інше"]
+Severity = Literal["низька", "середня", "висока"]
+
+
+class Fact(BaseModel):
+    topic: Topic
+    object: str = Field(description="Стала коротка назва об'єкта або показника")
+    status: str = Field(description="Поточний стан одним реченням")
+    value: str = Field(description="Головне число з одиницями або порожній рядок")
+    severity: Severity
+    evidence: str = Field(description="Дослівна цитата з тексту")
+
+
+class FactList(BaseModel):
+    facts: list[Fact]
+
+
+class Conclusion(BaseModel):
+    overall: Severity
+    summary: str
+    key_risks: list[str]
+    recommendations: list[str]
+
+
+def _norm(s: str) -> str:
+    return " ".join(s.lower().replace("«", '"').replace("»", '"').split())
+
+
+def _ask_model(prompt: str, model: type[BaseModel], retries: int = 2) -> BaseModel:
+    """Запит до LLM зі схемою, валідацією і повтором при помилці."""
+    error = None
+    for _ in range(retries + 1):
+        full = prompt if error is None else (
+            f"{prompt}\n\nПопередня відповідь не пройшла перевірку: {error}\nВиправ і поверни коректний JSON."
+        )
+        raw = ask(full, system=ANALYST_SYSTEM, json_schema=model.model_json_schema(), temperature=0)
+        try:
+            return model.model_validate_json(raw)
+        except ValidationError as e:
+            error = str(e)[:500]
+    raise RuntimeError(f"LLM не повернула коректні дані: {error}")
+
+
+def extract_facts(doc: Document) -> list[dict]:
+    """Факти з одного документа + дата, джерело і позначка перевірки цитати."""
+    prompt = EXTRACT_PROMPT.format(date=doc.meta["date"], source=doc.meta["source"], text=doc.text)
+    result = _ask_model(prompt, FactList)
+    text = _norm(doc.text)
+    facts = []
+    for f in result.facts:
+        item = f.model_dump()
+        item.update(date=doc.meta["date"], source=doc.meta["source"],
+                    verified=_norm(f.evidence)[:60] in text)  # цитата справді є в тексті?
+        facts.append(item)
+    return facts
+
+
+def get_snapshot(date: str, refresh: bool = False) -> list[dict]:
+    """Усі факти за дату. Результат кешується у storage/facts/&lt;дата&gt;.json."""
+    path = Path(config.STORAGE_DIR) / "facts" / f"{date}.json"
+    if path.exists() and not refresh:
+        return json.loads(path.read_text(encoding="utf-8"))
+    facts = []
+    for doc in load_reports(date=date):
+        print(f"  витягую факти: {doc.meta['source']} ...")
+        facts.extend(extract_facts(doc))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(facts, ensure_ascii=False, indent=2), encoding="utf-8")
+    return facts
+
+
+def stats(facts: list[dict]) -> dict:
+    return {
+        "усього фактів": len(facts),
+        "за рівнем загрози": dict(Counter(f["severity"] for f in facts)),
+        "високий рівень за темами": dict(Counter(f["topic"] for f in facts if f["severity"] == "висока")),
+        "неперевірених цитат": sum(not f["verified"] for f in facts),
+    }
+
+
+def conclude(date: str, facts: list[dict] | None = None) -> Conclusion:
+    facts = facts if facts is not None else get_snapshot(date)
+    compact = [{k: f[k] for k in ("topic", "object", "status", "value", "severity", "source")}
+               for f in facts]
+    prompt = CONCLUSION_PROMPT.format(
+        date=date,
+        stats=json.dumps(stats(facts), ensure_ascii=False),
+        facts=json.dumps(compact, ensure_ascii=False, indent=1),
+    )
+    return _ask_model(prompt, Conclusion)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("date")
+    parser.add_argument("--refresh", action="store_true")
+    args = parser.parse_args()
+
+    facts = get_snapshot(args.date, refresh=args.refresh)
+    for f in facts:
+        mark = "✓" if f["verified"] else "?"
+        print(f"{mark} [{f['severity']:>7}] {f['topic']:&lt;16} {f['object']}: {f['status']} ({f['value']})")
+    print("\n📊", json.dumps(stats(facts), ensure_ascii=False))
+
+    c = conclude(args.date, facts)
+    print(f"\n🧭 Загальна оцінка: {c.overall}\n{c.summary}")
+    print("\n⚠️ Ризики:", *[f"  - {r}" for r in c.key_risks], sep="\n")
+    print("\n✅ Рекомендації:", *[f"  - {r}" for r in c.recommendations], sep="\n")</code></pre>
+<pre><code>python -m analyst.extract 2026-12-09</code></pre>
+<div class="done-criteria">виводиться 15–30 фактів з позначками ✓/?, статистика і висновок. З'явився файл <code>storage/facts/2026-12-09.json</code>. Повторний запуск фактів — миттєвий (кеш).</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Аудит якості фактів</h4>
+<p>Відкрий <code>storage/facts/2026-12-09.json</code> і перевір 10 фактів з оригіналами:</p>
+<ul>
+<li>Чи всі значущі факти витягнуто? (немає пропусків: інсулін, ДТП, пункти обігріву…)</li>
+<li>Чи правильні числа?</li>
+<li>Чи адекватні рівні загрози?</li>
+<li>Що з фактами з позначкою «?» — модель перефразувала цитату чи вигадала?</li>
+</ul>
+<div class="done-criteria">у журналі: повнота (знайдено X з Y фактів), точність чисел, спірні оцінки. Якщо якість низька — переходь до завдання 4.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Покращ промпт або схему</h4>
+<p>Залежно від знайдених проблем: додай у <code>EXTRACT_PROMPT</code> пояснення рівнів загрози з прикладами (few-shot з модуля 7), або спрости схему, або спробуй іншу модель. Після кожної зміни запускай з <code>--refresh</code> і порівнюй.</p>
+<div class="done-criteria">якість помітно покращилась хоча б за одним критерієм; вдала версія промпта закомічена в Git.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Знімок «тиждень тому»</h4>
+<p>Запусти <code>python -m analyst.extract 2026-12-02</code>. Порівняй <em>назви об'єктів</em> (поле object) у двох файлах фактів. Чи однаково названо міст, підстанцію, ціни на пальне?</p>
+<div class="done-criteria">у журналі — список об'єктів, які названі по-різному. Ця проблема — тема наступних модулів.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Чому для аналізу змін потрібні структуровані факти, а не лише текст?","options":["Текст займає більше місця","З фактами можна працювати кодом: групувати, фільтрувати, зіставляти за датами","LLM не вміє читати текст","Так вимагає ChromaDB"],"a":1,"why":"Структура дає можливість надійної програмної обробки."},
+{"q":"Що гарантує передача JSON-схеми в параметр format Ollama?","options":["Що факти правдиві","Що відповідь синтаксично відповідає схемі","Що модель відповість швидше","Що не буде галюцинацій"],"a":1,"why":"Обмежене декодування гарантує формат, але не зміст."},
+{"q":"Для чого поле evidence (дослівна цитата)?","options":["Для краси звіту","Щоб автоматично перевірити, що факт справді є в тексті","Щоб збільшити кількість токенів","Для пошуку"],"a":1,"why":"Шукаємо цитату в оригіналі — якщо її немає, факт під підозрою."},
+{"q":"Що робить Literal['низька', 'середня', 'висока'] у моделі Pydantic?","options":["Перекладає значення","Дозволяє лише ці три значення","Робить поле необов'язковим","Сортує факти"],"a":1,"why":"Literal обмежує допустимі значення — і в схемі для LLM, і при валідації."},
+{"q":"Навіщо кешувати факти у storage/facts/&lt;дата&gt;.json?","options":["Щоб не викликати LLM повторно — витяг повільний","Цього вимагає Pydantic","Для Git","Щоб приховати дані"],"a":0,"why":"Витяг — по одному виклику LLM на документ. Кеш робить повторні звернення миттєвими."},
+{"q":"Чому важлива стала назва object для одного й того ж об'єкта в різних зведеннях?","options":["Для алфавітного сортування","Щоб код міг зіставити факт про той самий об'єкт за різні дати","Так коротше","Щоб модель працювала швидше"],"a":1,"why":"Без стабільних назв порівняння в часі неможливе — потрібне додаткове зіставлення."},
+{"q":"Що робить наш код, якщо LLM повернула JSON, що не пройшов валідацію?","options":["Падає","Повторює запит, додаючи текст помилки, до 3 спроб","Ігнорує документ","Повертає порожній список"],"a":1,"why":"Самовиправлення: модель бачить помилку і виправляє відповідь."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 4 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m04" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Встановити Python, VS Code, Git та Ollama|Створити проєкт situation-analyst з віртуальним середовищем|Завантажити локальні моделі: чат-модель і модель ембедінгів|Запустити першу програму, яка говорить з LLM|Зробити перший коміт у Git"></header>
+<div id="toc"></div>
+
+<div class="note"><span class="label">ℹ️ Про цей модуль</span>Інструкції для <strong>Windows 10/11</strong> (команди для PowerShell). Для macOS/Linux відмінності позначені 🍎. Якщо щось пішло не так — дивись таблицю «Типові проблеми» в кінці теорії. Помилки при налаштуванні — це нормально, навіть у досвідчених розробників.</div>
+
+<h2>1. Що і навіщо ми встановлюємо</h2>
+<table>
+<tr><th>Інструмент</th><th>Для чого</th><th>Аналогія</th></tr>
+<tr><td><strong>Python</strong></td><td>Мова, якою пишемо програму</td><td>Мова, якою говоримо з комп'ютером</td></tr>
+<tr><td><strong>VS Code</strong></td><td>Редактор коду з терміналом</td><td>Робочий стіл</td></tr>
+<tr><td><strong>Віртуальне середовище (venv)</strong></td><td>Окремий набір бібліотек для проєкту</td><td>Окремий ящик з інструментами для кожного проєкту</td></tr>
+<tr><td><strong>pip</strong></td><td>Встановлення бібліотек</td><td>Магазин інструментів</td></tr>
+<tr><td><strong>Git</strong></td><td>Історія змін, «точки збереження»</td><td>Збереження в грі</td></tr>
+<tr><td><strong>Ollama</strong></td><td>Запускає LLM на твоєму ноутбуці</td><td>Програвач, а моделі — це «диски»</td></tr>
+</table>
+
+<h2>2. Термінал: мінімум, щоб не боятися</h2>
+<p>Термінал — текстовий спосіб керувати комп'ютером. У VS Code він відкривається через <kbd>Ctrl</kbd>+<kbd>`</kbd> (або меню Terminal → New Terminal).</p>
+<table>
+<tr><th>Команда</th><th>Що робить</th></tr>
+<tr><td><code>pwd</code></td><td>Показати, в якій папці я зараз</td></tr>
+<tr><td><code>ls</code> (або <code>dir</code>)</td><td>Показати вміст папки</td></tr>
+<tr><td><code>cd назва</code></td><td>Перейти в папку; <code>cd ..</code> — на рівень вгору</td></tr>
+<tr><td><code>mkdir назва</code></td><td>Створити папку</td></tr>
+<tr><td><kbd>↑</kbd></td><td>Повторити попередню команду</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Автодоповнення назви файлу</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Зупинити програму, що виконується</td></tr>
+</table>
+
+<h2>3. Віртуальне середовище — чому це важливо</h2>
+<p>Різні проєкти потребують різних версій бібліотек. Якщо ставити все «глобально», рано чи пізно щось зламається. <strong>venv</strong> — це папка <code>.venv</code> всередині проєкту, де живуть його власні Python-бібліотеки. Коли середовище <em>активоване</em>, у терміналі на початку рядка видно <code>(.venv)</code>.</p>
+<div class="warn"><span class="label">⚠️ Найчастіша помилка новачка</span>Забути активувати venv перед <code>pip install</code> чи запуском програми. Ознака: <code>ModuleNotFoundError: No module named 'ollama'</code>. Ліки: активуй середовище (крок 6 нижче).</div>
+
+<h2>4. Ollama і вибір моделі</h2>
+<p><strong>Ollama</strong> — програма, що завантажує й запускає відкриті LLM локально і дає до них API за адресою <code>http://localhost:11434</code>. Нам знадобляться дві моделі:</p>
+<table>
+<tr><th>Модель</th><th>Роль</th><th>Розмір</th><th>Коли</th></tr>
+<tr><td><code>qwen2.5:7b</code></td><td>Чат/аналіз</td><td>~4.7 ГБ</td><td>16 ГБ ОЗП або GPU — основний вибір</td></tr>
+<tr><td><code>qwen2.5:3b</code></td><td>Чат/аналіз</td><td>~1.9 ГБ</td><td>8 ГБ ОЗП або якщо 7b дуже повільна</td></tr>
+<tr><td><code>bge-m3</code></td><td>Ембедінги</td><td>~1.2 ГБ</td><td>Завжди (пошук, модуль 8)</td></tr>
+</table>
+<div class="tip"><span class="label">💡 Порада</span>Моделі швидко оновлюються. Переглянь <a href="https://ollama.com/library" target="_blank">ollama.com/library</a>: якщо є новіша версія Qwen (наприклад qwen3) чи Gemma, яка добре працює з українською, — сміливо пробуй. Назву моделі ми винесемо в налаштування, тож змінити її — один рядок.</div>
+
+<h2>Практика: покрокове налаштування</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Крок 1. Python</h4>
+<ol class="steps">
+<li>Завантаж Python 3.11 або 3.12 з <a href="https://www.python.org/downloads/" target="_blank">python.org/downloads</a>.</li>
+<li>При встановленні <strong>обов'язково постав галочку «Add python.exe to PATH»</strong>.</li>
+<li>Відкрий PowerShell і перевір:</li>
+</ol>
+<pre><code>python --version
+pip --version</code></pre>
+<p>🍎 macOS: <code>brew install python@3.12</code>, далі використовуй <code>python3</code> замість <code>python</code>.</p>
+<div class="done-criteria">команда показує <code>Python 3.11.x</code> або новішу.</div></li>
+
+<li class="task" data-task="t2"><h4>Крок 2. VS Code + розширення</h4>
+<ol class="steps">
+<li>Встанови <a href="https://code.visualstudio.com/" target="_blank">VS Code</a>.</li>
+<li>Відкрий Extensions (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>) і встанови: <strong>Python</strong> (Microsoft). Опційно: Ukrainian Language Pack.</li>
+</ol>
+<div class="done-criteria">VS Code відкривається, розширення Python встановлено.</div></li>
+
+<li class="task" data-task="t3"><h4>Крок 3. Git</h4>
+<p>Встанови <a href="https://git-scm.com/downloads" target="_blank">Git</a> (налаштування за замовчуванням ок). Потім:</p>
+<pre><code>git --version
+git config --global user.name "Твоє Ім'я"
+git config --global user.email "твій@email"</code></pre>
+<div class="done-criteria"><code>git --version</code> показує версію.</div></li>
+
+<li class="task" data-task="t4"><h4>Крок 4. Ollama і моделі</h4>
+<ol class="steps">
+<li>Завантаж і встанови Ollama з <a href="https://ollama.com/download" target="_blank">ollama.com/download</a>. Після встановлення вона працює у фоні (іконка в треї).</li>
+<li>У новому терміналі завантаж моделі (це займе час — кілька ГБ):</li>
+</ol>
+<pre><code>ollama pull qwen2.5:7b      # або qwen2.5:3b для слабшого ноутбука
+ollama pull bge-m3
+ollama list                 # перевірити, що моделі на місці</code></pre>
+<p>Поговори з моделлю прямо в терміналі (вихід — <code>/bye</code>):</p>
+<pre><code>ollama run qwen2.5:7b
+>>> Поясни трьома реченнями, що таке RAG.</code></pre>
+<div class="done-criteria">модель відповідає українською. Запиши в журнал, скільки секунд вона «думала» — це твій орієнтир швидкості.</div></li>
+
+<li class="task" data-task="t5"><h4>Крок 5. Структура проєкту</h4>
+<p>Відкрий у VS Code папку <code>situation-analyst</code> (File → Open Folder), відкрий термінал і виконай:</p>
+<pre><code>mkdir analyst, playground, data, storage, eval, app
+New-Item analyst\__init__.py
+# скопіюй навчальні дані курсу (заміни шлях на свій!)
+Copy-Item -Recurse "C:\шлях\до\RAG-course\data\reports" data\
+Copy-Item "C:\шлях\до\RAG-course\data\eval_questions.json" data\</code></pre>
+<p>🍎 macOS/Linux: <code>mkdir analyst playground data storage eval app && touch analyst/__init__.py && cp -r /шлях/до/RAG-course/data/* data/</code></p>
+<p>Файл <code>analyst/__init__.py</code> (може бути порожнім) перетворює папку на <strong>пакет Python</strong> — це дозволить писати <code>from analyst.llm import ask</code>.</p>
+<div class="done-criteria">у VS Code видно папки, а в <code>data/reports</code> — дві папки з датами по 5 файлів.</div></li>
+
+<li class="task" data-task="t6"><h4>Крок 6. Віртуальне середовище і бібліотеки</h4>
+<pre><code>python -m venv .venv
+.venv\Scripts\Activate.ps1</code></pre>
+<p>Якщо PowerShell скаржиться «running scripts is disabled», виконай один раз і повтори активацію:</p>
+<pre><code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code></pre>
+<p>🍎 macOS/Linux: <code>python3 -m venv .venv && source .venv/bin/activate</code></p>
+<p>Тепер у терміналі видно <code>(.venv)</code>. Встановлюємо бібліотеки першого етапу:</p>
+<pre><code>python -m pip install --upgrade pip
+pip install ollama python-dotenv numpy
+pip freeze > requirements.txt</code></pre>
+<p>У VS Code: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> → «Python: Select Interpreter» → обери той, що в <code>.venv</code>.</p>
+<div class="done-criteria"><code>pip list</code> показує <code>ollama</code>, а файл <code>requirements.txt</code> існує.</div></li>
+
+<li class="task" data-task="t7"><h4>Крок 7. Перша програма</h4>
+<p>Створи файл <code>playground/04_hello.py</code>:</p>
+<pre data-file="playground/04_hello.py"><code>import time
+import ollama
+
+MODEL = "qwen2.5:7b"  # або "qwen2.5:3b"
+
+start = time.time()
+response = ollama.chat(
+    model=MODEL,
+    messages=[{"role": "user", "content": "Привіт! Поясни одним реченням, що таке RAG."}],
+)
+print(response["message"]["content"])
+print(f"\n⏱ Час відповіді: {time.time() - start:.1f} c")</code></pre>
+<p>Запусти з кореня проєкту:</p>
+<pre><code>python playground/04_hello.py</code></pre>
+<div class="done-criteria">у терміналі відповідь моделі і час. 🎉 Твоя програма вперше поговорила зі штучним інтелектом.</div></li>
+
+<li class="task" data-task="t8"><h4>Крок 8. Git: перша точка збереження</h4>
+<p>Створи у корені файл <code>.gitignore</code> — що НЕ зберігати в історії:</p>
+<pre data-file=".gitignore"><code>.venv/
+__pycache__/
+storage/
+.env</code></pre>
+<pre><code>git init
+git add .
+git commit -m "Модуль 4: середовище і перша програма"</code></pre>
+<div class="done-criteria"><code>git log</code> показує твій коміт. Надалі роби коміт після кожного модуля.</div></li>
+</ul></div>
+
+<h3>Типові проблеми</h3>
+<table>
+<tr><th>Помилка</th><th>Причина і рішення</th></tr>
+<tr><td><code>python is not recognized</code></td><td>Не поставив галочку PATH. Перевстанови Python з галочкою або спробуй команду <code>py</code>.</td></tr>
+<tr><td>Відкривається Microsoft Store при <code>python</code></td><td>Settings → Apps → Advanced app settings → App execution aliases → вимкни python.exe/python3.exe.</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'ollama'</code></td><td>Не активоване <code>.venv</code> або VS Code використовує інший інтерпретатор.</td></tr>
+<tr><td><code>ConnectionError</code> / <code>Failed to connect to Ollama</code></td><td>Ollama не запущена. Запусти програму Ollama або в терміналі <code>ollama serve</code>.</td></tr>
+<tr><td><code>model "qwen2.5:7b" not found</code></td><td>Не виконав <code>ollama pull qwen2.5:7b</code> або описка в назві.</td></tr>
+<tr><td>Відповідь йде хвилину і довше</td><td>Модель завелика для ноутбука. Перейди на <code>qwen2.5:3b</code>. Перший запит завжди довший (модель завантажується в пам'ять).</td></tr>
+</table>
+
+<details class="pro-box"><summary>🔬 Поглиблено: для тих, хто вже шарить</summary>
+<ul>
+<li>Замість venv+pip можна використати <a href="https://docs.astral.sh/uv/" target="_blank">uv</a>: <code>uv init</code>, <code>uv add ollama</code> — значно швидше і з lock-файлом.</li>
+<li>Ollama має REST API: <code>curl http://localhost:11434/api/tags</code> — список моделей. Python-бібліотека <code>ollama</code> — лише обгортка над ним.</li>
+<li>Ollama також підтримує OpenAI-сумісний ендпоінт <code>/v1/chat/completions</code>, тож багато інструментів можна підключити до локальної моделі.</li>
+<li>Змінна середовища <code>OLLAMA_KEEP_ALIVE=30m</code> тримає модель у пам'яті довше між запитами.</li>
+</ul>
+</details>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо потрібне віртуальне середовище (venv)?","options":["Щоб Python працював швидше","Щоб у кожного проєкту був власний ізольований набір бібліотек","Щоб запускати моделі на GPU","Для роботи з Git"],"a":1,"why":"venv ізолює бібліотеки проєкту, щоб різні проєкти не конфліктували версіями."},
+{"q":"Ти бачиш ModuleNotFoundError: No module named 'ollama'. Найімовірніша причина?","options":["Ollama не запущена","Модель не завантажена","Не активоване віртуальне середовище (або обрано не той інтерпретатор)","Немає інтернету"],"a":2,"why":"Бібліотека встановлена в .venv, а програма запущена іншим Python."},
+{"q":"Що робить команда ollama pull bge-m3?","options":["Запускає чат з моделлю","Завантажує модель bge-m3 на комп'ютер","Видаляє модель","Встановлює бібліотеку Python"],"a":1,"why":"pull — завантажити модель; run — поговорити з нею; list — список встановлених."},
+{"q":"Навіщо файл analyst/__init__.py?","options":["Він запускає програму","Робить папку пакетом Python, щоб імпортувати модулі як analyst.llm","Зберігає налаштування","Це обов'язковий файл Git"],"a":1,"why":"Наявність __init__.py позначає папку як пакет."},
+{"q":"Що має бути в .gitignore для нашого проєкту?","options":["Код з папки analyst","Папка .venv, файл .env з ключами, папка storage з базою","requirements.txt","Навчальні дані"],"a":1,"why":"У Git не зберігають середовище (його відтворюють з requirements.txt), секрети і згенеровані дані."},
+{"q":"Модель відповідає дуже повільно на ноутбуці з 8 ГБ ОЗП. Що зробити першим?","options":["Перевстановити Python","Використати меншу модель, наприклад qwen2.5:3b","Збільшити температуру","Видалити bge-m3"],"a":1,"why":"Розмір моделі — головний фактор швидкості. 3B-модель у 2–3 рази швидша за 7B."},
+{"q":"За якою адресою Ollama надає API?","options":["https://ollama.com/api","http://localhost:11434","http://localhost:8000","C:\\ollama\\api"],"a":1,"why":"Локальний сервер Ollama слухає порт 11434."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

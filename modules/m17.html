@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 17 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m17" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Зробити веб-інтерфейс на Streamlit: питання, факти, довідка, зміни, завантаження даних|Зробити REST API на FastAPI для інтеграції з іншими системами|Автоматизувати щоденний цикл: індексація → довідка → зміни за тиждень|Знати ключові вимоги безпеки та приватності для аналітичної системи|Розуміти, куди розвивати продукт далі"></header>
+<div id="toc"></div>
+
+<h2>1. Від скриптів до продукту</h2>
+<p>Зараз усе працює з командного рядка — зручно розробнику, але не користувачу. Додамо два «входи» в ту саму логіку з пакета <code>analyst</code>:</p>
+<div class="flow">
+  <div class="box">👤 Аналітик<small>браузер</small></div><span class="arrow">→</span><div class="box hl">app/ui.py<small>Streamlit</small></div>
+  <span class="arrow">→</span><div class="box">analyst/*<small>rag, extract, briefing, compare</small></div>
+  <span class="arrow">←</span><div class="box hl">app/api.py<small>FastAPI</small></div><span class="arrow">←</span><div class="box">🖥️ Інші системи<small>HTTP</small></div>
+</div>
+<p>Зверни увагу: <strong>жодного нового аналітичного коду</strong>. Інтерфейси лише викликають функції, які ти написав у модулях 6–16. Це результат правильної архітектури.</p>
+
+<h2>2. Streamlit — інтерфейс на чистому Python</h2>
+<p>Streamlit перетворює Python-скрипт на веб-сторінку: <code>st.text_input</code> — поле, <code>st.button</code> — кнопка, <code>st.markdown</code> — текст. Головна особливість: <strong>при кожній дії користувача скрипт виконується заново зверху донизу</strong>. Щоб результати не зникали, зберігаємо їх у <code>st.session_state</code>.</p>
+
+<h2>3. FastAPI — API для інших програм</h2>
+<p>REST API дозволяє іншим системам (порталу, чат-боту в месенджері, системі документообігу) звертатися до аналітика по HTTP. FastAPI автоматично генерує документацію: відкрий <code>http://localhost:8000/docs</code> — і можеш тестувати кожен метод у браузері.</p>
+
+<h2>4. Автоматизація щоденного циклу</h2>
+<p>Мета продукту — щоранку мати готову довідку і аналіз змін за тиждень. Скрипт <code>analyst/daily.py</code> робить це однією командою, а Планувальник завдань Windows (або cron на Linux/macOS) запускає його за розкладом.</p>
+
+<h2>5. Безпека і приватність</h2>
+<table>
+<tr><th>Ризик</th><th>Захист</th></tr>
+<tr><td>Витік даних у хмару</td><td>Локальна модель (Ollama) за замовчуванням; хмара — лише якщо дозволено політикою; знеособлення чутливих даних перед відправкою</td></tr>
+<tr><td>Несанкціонований доступ</td><td>Streamlit і API не мають вбудованої авторизації: запускай лише на <code>localhost</code>; для мережі — за reverse proxy з автентифікацією (nginx, корпоративний SSO) і HTTPS</td></tr>
+<tr><td>Prompt injection у документах</td><td>Теги + правило в system (модуль 7); LLM не виконує дій, лише пише текст; джерела для перевірки</td></tr>
+<tr><td>Галюцинації в довідках</td><td>Посилання на джерела, перевірка цитат (verified), таблиця змін від коду, оцінювання (модуль 16), <strong>фінальне рішення — за людиною</strong></td></tr>
+<tr><td>Секрети</td><td>Ключі лише в <code>.env</code>, не в Git</td></tr>
+<tr><td>Аудит</td><td>Логуй: хто, що запитав, які джерела використано, яку відповідь отримав (модуль <code>logging</code>)</td></tr>
+<tr><td>Зберігання даних</td><td>Визнач, скільки зберігаються зведення, факти, довідки; шифрування диска ноутбука</td></tr>
+</table>
+
+<h2>6. Куди розвиватися далі</h2>
+<ul>
+<li><strong>Агентний RAG:</strong> LLM з інструментами (tool use) — сама вирішує: «треба знайти факти за 2.12, потім за 9.12, потім порівняти». Хмарні API (Claude) підтримують це нативно.</li>
+<li><strong>Тренди і дашборди:</strong> часові ряди показників з N знімків, графіки (Streamlit <code>st.line_chart</code>).</li>
+<li><strong>Сповіщення:</strong> нова загроза рівня «висока» → повідомлення в месенджер.</li>
+<li><strong>OCR і мультимодальність:</strong> скани, фото документів, карти.</li>
+<li><strong>GraphRAG:</strong> граф об'єктів і зв'язків між ними.</li>
+<li><strong>Продакшн-інфраструктура:</strong> Docker, Qdrant/pgvector, черга задач для довгих операцій, моніторинг якості.</li>
+</ul>
+
+<details class="pro-box"><summary>🔬 Поглиблено: Docker</summary>
+<p>Щоб розгорнути продукт на сервері, створи <code>Dockerfile</code>:</p>
+<pre><code>FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+ENV OLLAMA_HOST=http://ollama:11434
+EXPOSE 8501
+CMD ["streamlit", "run", "app/ui.py", "--server.address=0.0.0.0"]</code></pre>
+<p>і <code>docker-compose.yml</code> з двома сервісами: <code>ollama</code> (образ <code>ollama/ollama</code>, з томом для моделей) та твій застосунок. Бібліотека <code>ollama</code> читає змінну <code>OLLAMA_HOST</code>, тож код змінювати не потрібно.</p>
+</details>
+
+<h2>Практика</h2>
+<p>Встанови: <code>pip install streamlit fastapi uvicorn</code>, потім <code>pip freeze > requirements.txt</code>.</p>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Веб-інтерфейс app/ui.py</h4>
+<pre data-file="app/ui.py"><code>"""Веб-інтерфейс аналітика. Запуск з кореня проєкту: streamlit run app/ui.py"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import streamlit as st
+
+from analyst import briefing, compare, extract, index
+from analyst.config import DATA_DIR
+from analyst.loader import SUPPORTED, list_dates
+from analyst.rag import answer
+
+st.set_page_config(page_title="Аналітик обстановки", page_icon="🧭", layout="wide")
+st.title("🧭 Аналітик обстановки")
+state = st.session_state
+dates = list_dates()
+
+tab_ask, tab_facts, tab_brief, tab_changes, tab_data = st.tabs(
+    ["🔎 Питання", "🧩 Факти і висновок", "📝 Довідка", "📈 Зміни", "📂 Дані"])
+
+# ---------------- Питання ----------------
+with tab_ask:
+    c1, c2 = st.columns([3, 1])
+    question = c1.text_input("Питання", placeholder="Чи працює міст через Сріблянку?")
+    scope = c2.selectbox("Дата", ["Усі дати"] + dates[::-1])
+    if st.button("Запитати", type="primary") and question:
+        filters = {} if scope == "Усі дати" else {"date": scope}
+        with st.spinner("Шукаю і аналізую..."):
+            state["ask"] = answer(question, hybrid=True, **filters)
+    if "ask" in state:
+        res = state["ask"]
+        st.markdown(res["answer"])
+        if res["sources"]:
+            with st.expander("📚 Джерела"):
+                for n, h in enumerate(res["sources"], 1):
+                    mark = "✅" if n in res["cited"] else "▫️"
+                    st.markdown(f"{mark} **[{n}] {h['meta']['date']} · {h['meta']['source']}**")
+                    st.caption(h["text"][:600])
+
+# ---------------- Факти і висновок ----------------
+with tab_facts:
+    d = st.selectbox("Дата", dates[::-1], key="facts_date")
+    refresh = st.checkbox("Перерахувати (ігнорувати кеш)")
+    if st.button("Показати факти і висновок") and d:
+        with st.spinner("Витягую факти... Перший раз це може зайняти кілька хвилин."):
+            facts = extract.get_snapshot(d, refresh=refresh)
+            state["facts"] = (d, facts, extract.conclude(d, facts))
+    if "facts" in state:
+        d, facts, concl = state["facts"]
+        st.subheader(f"{d}: загальний рівень напруженості — {concl.overall}")
+        st.write(concl.summary)
+        c1, c2 = st.columns(2)
+        c1.markdown("**⚠️ Ризики**\n\n" + "\n".join(f"- {r}" for r in concl.key_risks))
+        c2.markdown("**✅ Рекомендації**\n\n" + "\n".join(f"- {r}" for r in concl.recommendations))
+        st.dataframe([{k: f[k] for k in ("severity", "topic", "object", "status", "value",
+                                         "source", "verified")} for f in facts])
+
+# ---------------- Довідка ----------------
+with tab_brief:
+    d = st.selectbox("Дата довідки", dates[::-1], key="brief_date")
+    if st.button("Сформувати довідку") and d:
+        with st.spinner("Готую довідку (map-reduce)..."):
+            text = briefing.make_brief(d)
+            path = briefing.save(text, f"brief_{d}", docx=True)
+            state["brief"] = (text, path)
+    if "brief" in state:
+        text, path = state["brief"]
+        st.markdown(text)
+        st.download_button("⬇️ Завантажити Word", path.with_suffix(".docx").read_bytes(),
+                           file_name=path.with_suffix(".docx").name)
+
+# ---------------- Зміни ----------------
+with tab_changes:
+    if len(dates) &lt; 2:
+        st.info("Потрібно щонайменше дві дати зі зведеннями.")
+    else:
+        c1, c2 = st.columns(2)
+        old = c1.selectbox("Було (дата)", dates, index=len(dates) - 2)
+        new = c2.selectbox("Стало (дата)", dates, index=len(dates) - 1)
+        if st.button("Проаналізувати зміни", type="primary"):
+            with st.spinner("Порівнюю факти..."):
+                report, d = compare.changes_report(old, new)
+                path = briefing.save(report, f"changes_{old}_{new}", docx=True)
+                state["changes"] = (report, compare.summary(d), path)
+        if "changes" in state:
+            report, summ, path = state["changes"]
+            cols = st.columns(5)
+            for col, (key, label) in zip(cols, [("worsened", "🔴 Погіршень"), ("improved", "🟢 Покращень"),
+                                                ("changed", "🟡 Змін"), ("new", "🆕 Нових"),
+                                                ("resolved", "✔️ Зниклих")]):
+                col.metric(label, summ[key])
+            st.markdown(report)
+            st.download_button("⬇️ Завантажити Word", path.with_suffix(".docx").read_bytes(),
+                               file_name=path.with_suffix(".docx").name)
+
+# ---------------- Дані ----------------
+with tab_data:
+    st.write("Дати в базі:", ", ".join(dates) or "немає")
+    day = st.date_input("Дата нових зведень")
+    files = st.file_uploader("Файли зведень", type=[s.strip(".") for s in SUPPORTED],
+                             accept_multiple_files=True)
+    if st.button("Завантажити та проіндексувати") and files:
+        folder = Path(DATA_DIR) / day.isoformat()
+        folder.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            (folder / f.name).write_bytes(f.getvalue())
+        with st.spinner("Індексую..."):
+            total = index.run(date=day.isoformat())
+        st.success(f"Готово! У базі {total} чанків. Онови сторінку (F5), щоб побачити нову дату.")</code></pre>
+<pre><code>streamlit run app/ui.py</code></pre>
+<div class="done-criteria">у браузері відкривається застосунок з 5 вкладками; кожна працює на навчальних даних.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. REST API app/api.py</h4>
+<pre data-file="app/api.py"><code>"""REST API аналітика. Запуск з кореня проєкту:
+    python -m uvicorn app.api:app --reload
+Документація: http://localhost:8000/docs
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from analyst import briefing, compare, extract, index, rag
+from analyst.loader import list_dates
+
+app = FastAPI(title="Аналітик обстановки API")
+
+
+class AskRequest(BaseModel):
+    question: str
+    date: str | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    hybrid: bool = True
+
+
+def _check(date: str) -> str:
+    if date not in list_dates():
+        raise HTTPException(404, f"Немає зведень за {date}")
+    return date
+
+
+@app.get("/dates")
+def get_dates():
+    return {"dates": list_dates()}
+
+
+@app.post("/ask")
+def ask(req: AskRequest):
+    filters = {k: v for k, v in req.model_dump().items() if k.startswith("date") and v}
+    res = rag.answer(req.question, hybrid=req.hybrid, **filters)
+    return {
+        "answer": res["answer"],
+        "cited": res["cited"],
+        "sources": [{"n": n, "date": h["meta"]["date"], "source": h["meta"]["source"], "text": h["text"]}
+                    for n, h in enumerate(res["sources"], 1)],
+    }
+
+
+@app.get("/facts/{date}")
+def facts(date: str, refresh: bool = False):
+    items = extract.get_snapshot(_check(date), refresh=refresh)
+    return {"date": date, "stats": extract.stats(items), "facts": items}
+
+
+@app.get("/conclusion/{date}")
+def conclusion(date: str):
+    return extract.conclude(_check(date)).model_dump()
+
+
+@app.get("/brief/{date}")
+def brief(date: str):
+    return {"date": date, "markdown": briefing.make_brief(_check(date))}
+
+
+@app.get("/changes")
+def changes(old: str, new: str):
+    report, d = compare.changes_report(_check(old), _check(new))
+    return {"summary": compare.summary(d), "markdown": report, "diff": d}
+
+
+@app.post("/reindex")
+def reindex(date: str | None = None):
+    return {"chunks": index.run(date=_check(date) if date else None)}</code></pre>
+<pre><code>python -m uvicorn app.api:app --reload</code></pre>
+<div class="done-criteria">на <code>http://localhost:8000/docs</code> видно всі методи; через «Try it out» метод <code>/changes?old=2026-12-02&amp;new=2026-12-09</code> повертає довідку про зміни.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Щоденний цикл analyst/daily.py</h4>
+<pre data-file="analyst/daily.py"><code>"""Щоденний автоматичний цикл: індексація → довідка → зміни за тиждень.
+
+    python -m analyst.daily               # остання дата в data/reports
+    python -m analyst.daily 2026-12-09
+"""
+import argparse
+from datetime import date as Date, timedelta
+
+from analyst import briefing, compare, index
+from analyst.loader import list_dates
+
+
+def run(day: str) -> None:
+    print(f"=== Щоденний цикл за {day} ===")
+    print("1/3 Індексація ...")
+    index.run(date=day)
+
+    print("2/3 Довідка про обстановку ...")
+    text = briefing.make_brief(day)
+    print("   💾", briefing.save(text, f"brief_{day}", docx=True))
+
+    week_ago = (Date.fromisoformat(day) - timedelta(days=7)).isoformat()
+    print(f"3/3 Зміни з {week_ago} ...")
+    if week_ago in list_dates():
+        report, d = compare.changes_report(week_ago, day)
+        print("   📊", compare.summary(d))
+        print("   💾", briefing.save(report, f"changes_{week_ago}_{day}", docx=True))
+    else:
+        print(f"   ⚠️ Немає зведень за {week_ago} — порівняння пропущено")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("day", nargs="?", help="РРРР-ММ-ДД (за замовчуванням — остання дата)")
+    args = parser.parse_args()
+    run(args.day or list_dates()[-1])</code></pre>
+<p>Запусти: <code>python -m analyst.daily</code>. Щоб запускати щоранку, створи завдання у Планувальнику завдань Windows (Task Scheduler → Create Basic Task → щодня о 07:00 → Start a program):</p>
+<pre><code>Program:   C:\шлях\до\situation-analyst\.venv\Scripts\python.exe
+Arguments: -m analyst.daily
+Start in:  C:\шлях\до\situation-analyst</code></pre>
+<div class="done-criteria">у <code>storage/briefs/</code> з'явилися свіжі довідка і аналіз змін у .md та .docx.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Журнал запитів (аудит)</h4>
+<p>Додай у <code>rag.answer</code> запис кожного запиту в <code>storage/audit.log</code> за допомогою модуля <code>logging</code>: час, питання, фільтри, ідентифікатори джерел, перші 200 символів відповіді.</p>
+<details><summary>Підказка</summary>
+<pre><code>import logging
+logging.basicConfig(filename="storage/audit.log", level=logging.INFO,
+                    format="%(asctime)s %(message)s", encoding="utf-8")
+log = logging.getLogger("audit")
+# у кінці answer():
+log.info("Q=%r filters=%s sources=%s A=%r", question, filters,
+         [h["meta"]["id"] for h in hits], text[:200])</code></pre></details>
+<div class="done-criteria">після кількох питань в інтерфейсі файл <code>audit.log</code> містить записи.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Демонстрація</h4>
+<p>Покажи застосунок колезі (або людині, яка не знає ШІ). Попроси її поставити 5 власних питань і сформувати довідку про зміни. Запиши: що їй сподобалось, що незрозуміло, які помилки вона помітила.</p>
+<div class="done-criteria">у журналі — 3+ пункти зворотного зв'язку і план покращень.</div></li>
+</ul></div>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Чому для веб-інтерфейсу та API не довелося писати нову аналітичну логіку?","options":["Streamlit робить аналіз сам","Вся логіка в пакеті analyst, а інтерфейси лише викликають його функції","FastAPI має вбудований RAG","Так завжди буває"],"a":1,"why":"Розділення логіки та інтерфейсу — ключовий архітектурний принцип."},
+{"q":"Навіщо st.session_state у Streamlit?","options":["Для паролів","Щоб зберігати результати між перезапусками скрипта при кожній дії користувача","Для швидкості LLM","Для підключення до БД"],"a":1,"why":"Streamlit перевиконує скрипт щоразу; без session_state результат зникне після будь-якого кліку."},
+{"q":"Де переглянути та протестувати методи FastAPI?","options":["У терміналі","На сторінці /docs, яку FastAPI генерує автоматично","У ChromaDB","Ніде"],"a":1,"why":"Swagger-документація на /docs дозволяє викликати методи з браузера."},
+{"q":"Ти хочеш дати доступ до застосунку колегам у мережі. Що обов'язково?","options":["Нічого, Streamlit захищений","Reverse proxy з автентифікацією та HTTPS, бо Streamlit і API не мають вбудованої авторизації","Підвищити температуру","Перейти на хмарну модель"],"a":1,"why":"Без автентифікації будь-хто в мережі побачить чутливі дані."},
+{"q":"Що робить analyst/daily.py?","options":["Перенавчає модель","Індексує нову дату, генерує довідку та аналіз змін порівняно з датою тиждень тому","Видаляє старі дані","Оновлює Python"],"a":1,"why":"Це і є автоматизація основного сценарію продукту."},
+{"q":"Хто ухвалює остаточне рішення на основі довідки системи?","options":["LLM","Людина-аналітик/керівник, перевіривши джерела","Векторна БД","Ніхто"],"a":1,"why":"Система — помічник; відповідальність і рішення — за людиною."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>

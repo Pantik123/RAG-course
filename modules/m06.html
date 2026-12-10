@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модуль 6 · RAG-курс</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-page="m06" data-root="../">
+<button id="menu-toggle" aria-label="Меню">☰</button>
+<div class="layout"><nav id="sidebar"></nav><main><div class="content">
+
+<header id="module-head" data-goals="Розуміти, з чого складається запит до LLM і відповідь|Винести налаштування в .env і config.py|Написати модуль analyst/llm.py — єдину точку виклику LLM для всього продукту|Робити чат з історією, стрімінг відповіді, експерименти з температурою|Перемикатися між локальною Ollama та хмарним Claude"></header>
+<div id="toc"></div>
+
+<h2>1. Анатомія запиту до LLM</h2>
+<p>Будь-який виклик LLM (Ollama, Claude, GPT) має однакову суть:</p>
+<pre><code>ЗАПИТ:
+  model:     яка модель                       "qwen2.5:7b"
+  messages:  список повідомлень з ролями      [{"role": "system", ...}, {"role": "user", ...}]
+  options:   параметри генерації              temperature, num_ctx, ...
+
+ВІДПОВІДЬ:
+  message.content:  текст відповіді
+  + службова інформація: скільки токенів, скільки часу</code></pre>
+<p>Подивимось на «сиру» відповідь Ollama:</p>
+<pre><code>import ollama
+r = ollama.chat(model="qwen2.5:7b", messages=[{"role": "user", "content": "2+2?"}])
+print(r["message"]["content"])        # 2 + 2 = 4
+print(r["prompt_eval_count"])         # токенів у запиті
+print(r["eval_count"])                # токенів у відповіді
+print(r["total_duration"] / 1e9)      # секунд (Ollama рахує в наносекундах)</code></pre>
+
+<h2>2. Чому потрібна «обгортка» llm.py</h2>
+<p>У продукті LLM викликатиметься з десятка місць: RAG, витяг фактів, довідки, порівняння. Якщо всюди писати <code>ollama.chat(...)</code>, то зміна моделі або перехід на хмару вимагатиме правок у десяти файлах. Тому робимо <strong>одну функцію</strong>, яку використовує весь код:</p>
+<div class="flow">
+  <div class="box">rag.py</div><div class="box">extract.py</div><div class="box">briefing.py</div><span class="arrow">→</span>
+  <div class="box hl">llm.py<small>chat() / ask()</small></div><span class="arrow">→</span>
+  <div class="box">Ollama<small>локально</small></div><span class="arrow">або</span><div class="box">Claude<small>хмара</small></div>
+</div>
+<p>Це базовий принцип хорошої архітектури: <strong>ізолювати зовнішню залежність</strong> за простим інтерфейсом.</p>
+
+<h2>3. Налаштування: .env і config.py</h2>
+<p>Назви моделей, шляхи, API-ключі не «зашиваємо» в код, а тримаємо у файлі <code>.env</code> (він у <code>.gitignore</code>, тож секрети не потраплять у Git). Бібліотека <code>python-dotenv</code> читає його в змінні середовища.</p>
+
+<h2>4. Історія розмови і стрімінг</h2>
+<p>Пам'ятаєш: модель не має пам'яті. Щоб вийшов «чат», ми зберігаємо список повідомлень і щоразу надсилаємо його весь:</p>
+<pre><code>history = [
+  {"role": "user", "content": "Що з мостом?"},
+  {"role": "assistant", "content": "Міст закрито на ремонт з 7 грудня."},
+  {"role": "user", "content": "А надовго?"},      # «надовго» зрозуміло лише з історії
+]</code></pre>
+<p><strong>Стрімінг</strong> — отримання відповіді шматочками в міру генерації. Для користувача це виглядає як «друкування» і відчувається значно швидше, хоча загальний час той самий.</p>
+
+<h2>5. Хмарний варіант: Claude API</h2>
+<p>Якщо ноутбук слабкий або потрібна вища якість аналізу (і дані дозволено надсилати в хмару), можна підключити Claude від Anthropic:</p>
+<ol>
+<li>Зареєструйся на <a href="https://platform.claude.com" target="_blank">platform.claude.com</a>, поповни баланс, створи API-ключ.</li>
+<li><code>pip install anthropic</code></li>
+<li>У <code>.env</code>: <code>LLM_PROVIDER=claude</code> і <code>ANTHROPIC_API_KEY=sk-ant-...</code></li>
+</ol>
+<div class="warn"><span class="label">⚠️ Безпека ключа</span>API-ключ = гроші на твоєму рахунку. Ніколи не вставляй його в код, не публікуй на GitHub, не надсилай у месенджерах. Тільки <code>.env</code>.</div>
+<p>Модель за замовчуванням — <code>claude-opus-5-5</code> (найкраща якість); для економії можна вказати в <code>.env</code> <code>CLAUDE_MODEL=claude-haiku-5-5</code> — значно дешевша і швидша. Ціни дивись на сайті Anthropic.</p>
+
+<details class="pro-box"><summary>🔬 Поглиблено: відмінності API провайдерів</summary>
+<ul>
+<li>У Claude системна інструкція передається окремим параметром <code>system</code>, а не повідомленням з роллю system (наш <code>llm.py</code> це враховує).</li>
+<li>Сучасні моделі Claude самі керують «міркуванням» (adaptive thinking) і не приймають параметр <code>temperature</code> — тому ми його не передаємо в хмару.</li>
+<li>Параметр <code>fallbacks="default"</code> (бета) — якщо модель відмовиться відповідати через фільтри безпеки, API автоматично повторить запит на запасній моделі.</li>
+<li>Для структурованого JSON у Claude є власний механізм structured outputs; у курсі для простоти просимо JSON у промпті й валідуємо Pydantic (модуль 13).</li>
+<li>Для продакшну додай повтори при мережевих помилках (бібліотека <code>tenacity</code>) і логування кількості токенів.</li>
+</ul>
+</details>
+
+<h2>Практика</h2>
+<div class="practice"><ul>
+<li class="task" data-task="t1"><h4>Завдання 1. Файл .env і config.py</h4>
+<p>Створи в корені проєкту файл <code>.env</code>:</p>
+<pre data-file=".env"><code>LLM_PROVIDER=ollama
+CHAT_MODEL=qwen2.5:7b
+EMBED_MODEL=bge-m3
+NUM_CTX=8192
+# Для хмари (опційно):
+# LLM_PROVIDER=claude
+# ANTHROPIC_API_KEY=sk-ant-...
+# CLAUDE_MODEL=claude-opus-5-5</code></pre>
+<p>І <code>analyst/config.py</code>:</p>
+<pre data-file="analyst/config.py"><code>"""Налаштування проєкту. Значення беруться з файлу .env (або змінних середовища)."""
+import os
+import sys
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Windows: щоб українські літери й емодзі не ламали print() навіть при записі виводу у файл
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")      # ollama | claude
+CHAT_MODEL = os.getenv("CHAT_MODEL", "qwen2.5:7b")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+NUM_CTX = int(os.getenv("NUM_CTX", "8192"))             # розмір контекстного вікна для Ollama
+
+DATA_DIR = os.getenv("DATA_DIR", "data/reports")
+STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")
+DB_DIR = os.getenv("DB_DIR", "storage/chroma")</code></pre>
+<div class="done-criteria"><code>python -c "from analyst import config; print(config.CHAT_MODEL)"</code> друкує назву моделі.</div></li>
+
+<li class="task" data-task="t2"><h4>Завдання 2. Модуль analyst/llm.py</h4>
+<pre data-file="analyst/llm.py"><code>"""Єдина точка виклику LLM для всього проєкту.
+Підтримує локальну Ollama (за замовчуванням) і хмарний Claude API."""
+import json
+
+import ollama
+
+from analyst import config
+
+
+def chat(messages: list[dict], system: str | None = None,
+         temperature: float = 0.2, json_schema: dict | None = None) -> str:
+    """Надсилає список повідомлень і повертає текст відповіді.
+
+    messages    — [{"role": "user" | "assistant", "content": "..."}]
+    system      — системна інструкція (роль і правила)
+    json_schema — якщо задано, модель має повернути JSON за цією схемою
+    """
+    if config.LLM_PROVIDER == "claude":
+        return _chat_claude(messages, system, json_schema)
+
+    full = ([{"role": "system", "content": system}] if system else []) + messages
+    response = ollama.chat(
+        model=config.CHAT_MODEL,
+        messages=full,
+        format=json_schema,  # None — звичайний текст; схема — строгий JSON
+        options={"temperature": temperature, "num_ctx": config.NUM_CTX},
+    )
+    return response["message"]["content"]
+
+
+def ask(prompt: str, system: str | None = None, **kwargs) -> str:
+    """Скорочення: одне питання → одна відповідь."""
+    return chat([{"role": "user", "content": prompt}], system=system, **kwargs)
+
+
+def stream(prompt: str, system: str | None = None):
+    """Генератор: віддає відповідь шматочками, щойно вони з'являються."""
+    if config.LLM_PROVIDER == "claude":
+        yield ask(prompt, system)
+        return
+    full = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": "user", "content": prompt}
+    ]
+    for part in ollama.chat(model=config.CHAT_MODEL, messages=full, stream=True,
+                            options={"temperature": 0.2, "num_ctx": config.NUM_CTX}):
+        yield part["message"]["content"]
+
+
+def _chat_claude(messages: list[dict], system: str | None, json_schema: dict | None) -> str:
+    import anthropic  # pip install anthropic; ключ береться з ANTHROPIC_API_KEY
+
+    client = anthropic.Anthropic()
+    if json_schema:
+        system = (system or "") + (
+            "\n\nПоверни ЛИШЕ валідний JSON без пояснень і без ``` за схемою:\n"
+            + json.dumps(json_schema, ensure_ascii=False)
+        )
+    extra = {"system": system} if system else {}
+    response = client.beta.messages.create(
+        model=config.CLAUDE_MODEL,
+        max_tokens=16000,
+        messages=messages,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # при відмові моделі запит автоматично піде на запасну
+        **extra,
+    )
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Модель відмовилась відповідати на цей запит")
+    text = "".join(block.text for block in response.content if block.type == "text").strip()
+    if json_schema:  # про всяк випадок прибираємо обгортку ```json ... ```
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return text
+
+
+if __name__ == "__main__":
+    print(ask("Поясни одним реченням, що таке ембедінг.", system="Відповідай українською."))</code></pre>
+<p>Перевір: <code>python -m analyst.llm</code></p>
+<div class="done-criteria">модель відповідає. Це файл, який житиме у фінальному продукті без змін.</div></li>
+
+<li class="task" data-task="t3"><h4>Завдання 3. Чат з пам'яттю</h4>
+<pre data-file="playground/06_chat.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.llm import chat
+
+SYSTEM = "Ти — доброзичливий помічник-аналітик. Відповідай українською, коротко."
+history = []
+
+print("Чат з LLM. Порожній рядок — вихід.")
+while True:
+    question = input("\nТи: ").strip()
+    if not question:
+        break
+    history.append({"role": "user", "content": question})
+    answer = chat(history, system=SYSTEM)
+    history.append({"role": "assistant", "content": answer})
+    print("ШІ:", answer)</code></pre>
+<p>Перевір пам'ять: скажи «Мене звати Андрій», потім спитай «Як мене звати?». Потім заміни <code>chat(history, system=SYSTEM)</code> на <code>chat([history[-1]], system=SYSTEM)</code> (передаємо лише останнє питання) — і повтори.</p>
+<div class="done-criteria">ти на власні очі побачив, що «пам'ять» — це лише список <code>history</code>.</div></li>
+
+<li class="task" data-task="t4"><h4>Завдання 4. Експеримент з температурою</h4>
+<pre data-file="playground/06_temperature.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.llm import ask
+
+PROMPT = "Придумай коротку назву (до 4 слів) для програми-аналітика зведень про обстановку."
+for t in [0.0, 0.7, 1.5]:
+    print(f"\n=== temperature={t} ===")
+    for _ in range(3):
+        print(" -", ask(PROMPT, temperature=t).strip())</code></pre>
+<div class="done-criteria">при 0.0 назви майже однакові, при 1.5 — дуже різні (іноді дивні). Запиши висновок у журнал.</div></li>
+
+<li class="task" data-task="t5"><h4>Завдання 5. Стрімінг і перше «аналітичне» завдання</h4>
+<pre data-file="playground/06_summary.py"><code>import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from analyst.llm import stream
+
+text = pathlib.Path("data/reports/2026-12-09/transport.txt").read_text(encoding="utf-8")
+prompt = f"Стисни зведення до 3 пунктів, у кожному — ключова цифра.\n\nЗВЕДЕННЯ:\n{text}"
+
+for piece in stream(prompt, system="Ти — аналітик. Пиши українською, без вступів."):
+    print(piece, end="", flush=True)
+print()</code></pre>
+<div class="done-criteria">текст з'являється поступово; у підсумку 3 пункти з цифрами (40 хв, 12 км, 14 ДТП…). Перевір цифри по оригіналу!</div></li>
+
+<li class="task" data-task="t6"><h4>Завдання 6 ⭐ (опційно). Підключи Claude</h4>
+<p>Якщо маєш API-ключ: <code>pip install anthropic</code>, зміни в <code>.env</code> <code>LLM_PROVIDER=claude</code>, додай ключ і запусти завдання 5 знову. Порівняй якість і швидкість з локальною моделлю. Не забудь повернути <code>LLM_PROVIDER=ollama</code>, якщо хочеш працювати безкоштовно.</p>
+<div class="done-criteria">у журналі порівняння: якість / швидкість / вартість.</div></li>
+</ul></div>
+<p>Не забудь: <code>pip freeze > requirements.txt</code> і <code>git commit</code>.</p>
+
+<h2>Тест</h2>
+<div id="quiz"></div>
+<script type="application/json" id="quiz-data">[
+{"q":"Навіщо ми робимо окремий модуль llm.py замість виклику ollama.chat() всюди?","options":["Так код швидше працює","Щоб змінювати модель/провайдера в одному місці, а решта коду не знала деталей","Цього вимагає Ollama","Щоб економити токени"],"a":1,"why":"Ізоляція зовнішньої залежності за простим інтерфейсом — базовий принцип архітектури."},
+{"q":"Де зберігати API-ключ?","options":["У коді llm.py","У файлі .env, який доданий у .gitignore","У README","У назві файлу"],"a":1,"why":".env не потрапляє в Git, тож ключ не витече."},
+{"q":"Як чат-програма «пам'ятає» попередні повідомлення?","options":["Модель запам'ятовує їх автоматично","Програма зберігає список history і надсилає його повністю при кожному запиті","Через параметр temperature","Через файл .env"],"a":1,"why":"Пам'ять — це історія, яку ми самі передаємо."},
+{"q":"Що дає стрімінг відповіді?","options":["Модель відповідає розумніше","Відповідь показується шматочками в міру генерації — користувачу не доводиться чекати кінця","Менше токенів","Працює без Ollama"],"a":1,"why":"Загальний час той самий, але перші слова видно одразу."},
+{"q":"Що робить параметр num_ctx у запиті до Ollama?","options":["Кількість відповідей","Розмір контекстного вікна — скільки токенів модель бачить","Кількість потоків CPU","Номер моделі"],"a":1,"why":"За замовчуванням вікно в Ollama мале, і довгий контекст мовчки обрізається. Ми ставимо 8192."},
+{"q":"Що поверне ask('...', temperature=0.0) при трьох однакових запитах?","options":["Три зовсім різні відповіді","Однакові або майже однакові відповіді","Помилку","Порожній рядок"],"a":1,"why":"Температура 0 — модель обирає найімовірніші токени, тому відповіді стабільні."},
+{"q":"Як у нашому llm.py переключитися на хмарний Claude?","options":["Переписати всі модулі","Змінити LLM_PROVIDER=claude у .env і додати ключ","Видалити Ollama","Змінити температуру"],"a":1,"why":"Саме для цього існує config.py і обгортка."}
+]</script>
+<div id="module-end"></div>
+</div></main></div>
+<script src="../assets/app.js"></script>
+</body></html>
